@@ -1841,7 +1841,7 @@ a:
 <h3 id="backend-3-cambios">Backend (3 cambios)<a class="headerlink" href="#backend-3-cambios" title="Permanent link">&para;</a></h3>
 <ol>
 <li><strong><code>MetricasServiceImpl.computeMetrics</code></strong> — eliminar CTE <code>opex</code> + su cross join; agregar <code>AND status = 'PAGADA'</code> a <code>invoices_opex</code>.</li>
-<li><strong>Pago de factura dispara recálculo de métricas</strong> — <code>FacturaPagadaEvent</code> + <code>FacturaPagadaListener</code> → <code>markMetricsDirty</code> (hoy <code>FacturaCreadaListener</code> solo marca analytics en create; el pago no emite evento y las métricas quedarían obsoletas).</li>
+<li><strong>Pago de factura dispara recálculo de métricas</strong> — <code>FacturaPagadaEvent</code> + <code>FacturaPagadaListener</code> → <code>markMetricsDirty</code> + <code>markAnalyticsDirty</code>. Desde 2026-11-26 venta, gasto y cambios de estructura de costo también marcan ambos keys; antes solo las facturas refrescaban analytics y <code>DAILY_COST_CONTROL</code> podía quedar desactualizada. <code>Source: VentaCreadaListener.java</code>, <code>GastoCreadaListener.java</code>, <code>CostoStructureChangedListener.java</code>.</li>
 <li><strong><code>FacturaServiceImpl</code></strong> — permitir facturas <code>GASTO_OPERATIVO</code> sin items con campo <code>total</code> en el request (la validación de productos L136-143 no aplica). El CTE <code>invoices_opex</code> ya usa <code>i.total</code>.</li>
 </ol>
 <h3 id="frontend-3-cambios">Frontend (3 cambios)<a class="headerlink" href="#frontend-3-cambios" title="Permanent link">&para;</a></h3>

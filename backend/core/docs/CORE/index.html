@@ -3107,8 +3107,16 @@ Productos (inventario) ──┘
 <td>productos con inversión alta + 0 compras &gt;60d</td>
 <td>Productos + ABC — capital estancado</td>
 </tr>
+<tr>
+<td><code>DAILY_COST_CONTROL</code></td>
+<td>fijos presupuestados del mes (prorrateados a los días transcurridos) &gt; ganancia tras mercancía</td>
+<td><code>costoOperativoDiario</code> vs <code>totalIncome − costOfGoods</code></td>
+</tr>
 </tbody>
 </table>
+<blockquote>
+<p><strong>Texto de <code>DAILY_COST_CONTROL</code> (2026-11-26):</strong> el mensaje dice "Los fijos <strong>presupuestados</strong> hasta hoy/del mes son $X", porque <code>costoOperativoDiario</code> sale de la config de gastos fijos + sueldos, no de los gastos ya pagados. <code>Source: AnalyticsServiceImpl.java</code> (tests <code>saludFinanciera_mesEnCurso_fijosCorridosDisparanAlertaEnTotales</code>, <code>saludFinanciera_mesCerrado_costoDiarioDisparaConTotalesDelMes</code>).</p>
+</blockquote>
 <h5 id="inversion-es-seguro-invertir">🟢 Inversión (es seguro invertir)<a class="headerlink" href="#inversion-es-seguro-invertir" title="Permanent link">&para;</a></h5>
 <table>
 <thead>
@@ -3435,15 +3443,17 @@ DTOs: Java records. Mapper: MapStruct.</p>
    └── AnalyticsService.ejecutarCompleto() -&gt; 7 motores CTE
    └── MetricasService.recalcular() -&gt; 1 CTE consolidado
 </code></pre></div>
+<p>Venta, gasto y cambios de estructura de costo también marcan <strong>ambos</strong> keys (antes solo marcaban métricas): la alerta se refresca en ≤30s sin esperar una factura. <code>Source: VentaCreadaListener.java</code>, <code>GastoCreadaListener.java</code>, <code>CostoStructureChangedListener.java</code>, <code>VentaServiceImpl.java</code>, <code>GastoServiceImpl.java</code>.</p>
 <h3 id="registrar-gasto-venta">Registrar Gasto / Venta<a class="headerlink" href="#registrar-gasto-venta" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code>POST /gastos o /ventas
   └── Persiste entidad
   └── Publica: GastoCreadoEvent / VentaCreadaEvent
 
 [Async] GastoCreadaListener / VentaCreadaListener
-  └── RecomputeDebounceService.markMetricsDirty()
+  └── RecomputeDebounceService.markMetricsDirty() + markAnalyticsDirty()
   └── Redis SETNX -&gt; 1ms, scheduler recalc cada 30s
 </code></pre></div>
+<p>Editar/borrar venta o gasto no pasa por listener: los services marcan ambos keys directamente.</p>
 <h3 id="debounce-redis">Debounce (Redis)<a class="headerlink" href="#debounce-redis" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -3456,17 +3466,18 @@ DTOs: Java records. Mapper: MapStruct.</p>
 <tbody>
 <tr>
 <td><code>recompute:metrics:{tenantId}:{period}</code></td>
-<td>gasto/venta</td>
+<td>factura, gasto, venta, estructura de costo</td>
 <td><code>MetricasService.recalcular()</code></td>
 </tr>
 <tr>
 <td><code>recompute:analytics:{tenantId}:{period}</code></td>
-<td>factura</td>
+<td>factura, gasto, venta, estructura de costo</td>
 <td><code>AnalyticsService.ejecutarCompleto()</code></td>
 </tr>
 </tbody>
 </table>
 <p>TTL: 1 hora. Retry: key se conserva si falla (reintenta en proximo ciclo).</p>
+<p><code>Source: RecomputeDebounceService.java</code>, <code>FacturaCreadaListener.java</code>, <code>FacturaPagadaListener.java</code>, <code>VentaCreadaListener.java</code>, <code>GastoCreadaListener.java</code>, <code>CostoStructureChangedListener.java</code>, <code>VentaServiceImpl.java</code>, <code>GastoServiceImpl.java</code>.</p>
 <hr />
 <h2 id="arquitectura-tecnica">Arquitectura Tecnica<a class="headerlink" href="#arquitectura-tecnica" title="Permanent link">&para;</a></h2>
 <h3 id="spring-events">Spring Events<a class="headerlink" href="#spring-events" title="Permanent link">&para;</a></h3>

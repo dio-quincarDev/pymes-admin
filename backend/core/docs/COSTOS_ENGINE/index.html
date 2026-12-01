@@ -2657,7 +2657,7 @@
 <tr>
 <td>Listener</td>
 <td><code>GastoCreadaListener.java</code></td>
-<td><code>@Async @TransactionalEventListener(AFTER_COMMIT)</code> → <code>recomputeService.markMetricsDirty()</code></td>
+<td><code>@Async @TransactionalEventListener(AFTER_COMMIT)</code> → <code>recomputeService.markMetricsDirty()</code> + <code>markAnalyticsDirty()</code></td>
 </tr>
 <tr>
 <td>Ruta</td>
@@ -2891,7 +2891,9 @@ PUT    /api/v1/core/costos/configuracion         # Actualizar días laborales
 </tr>
 </tbody>
 </table>
-<p>Indica que el negocio genera suficiente ingreso diario para cubrir sus costos operativos diarios con un margen del 20%.</p>
+<blockquote>
+<p><strong>Actualizado 2026-11-26:</strong> la señal es 🔴 crítica, no de inversión, y compara totales del mes: fijos presupuestados prorrateados a los días transcurridos vs ganancia tras mercancía (<code>totalIncome − costOfGoods</code>). La fila de arriba refleja el diseño inicial de 2026-08-02. <code>Source: AnalyticsServiceImpl.java</code>.</p>
+</blockquote>
 <h3 id="opex_creep">OPEX_CREEP<a class="headerlink" href="#opex_creep" title="Permanent link">&para;</a></h3>
 <p>La señal <code>OPEX_CREEP</code> existente (🔴 Crítica) se vuelve más precisa: ahora cruza gastos fijos reales + salarios vs ingresos, no gastos operativos puntuales que pueden tener ruido mensual.</p>
 <hr />
@@ -2921,10 +2923,11 @@ PUT    /api/v1/core/costos/configuracion         # Actualizar días laborales
 <span class="w">    </span><span class="nd">@TransactionalEventListener</span><span class="p">(</span><span class="n">phase</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">TransactionPhase</span><span class="p">.</span><span class="na">AFTER_COMMIT</span><span class="p">)</span>
 <span class="w">    </span><span class="kd">public</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">onCostoStructureChanged</span><span class="p">(</span><span class="n">CostoStructureChangedEvent</span><span class="w"> </span><span class="n">event</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
 <span class="w">        </span><span class="n">recomputeService</span><span class="p">.</span><span class="na">markMetricsDirty</span><span class="p">(</span><span class="n">event</span><span class="p">.</span><span class="na">tenantId</span><span class="p">(),</span><span class="w"> </span><span class="n">event</span><span class="p">.</span><span class="na">periodo</span><span class="p">());</span>
+<span class="w">        </span><span class="n">recomputeService</span><span class="p">.</span><span class="na">markAnalyticsDirty</span><span class="p">(</span><span class="n">event</span><span class="p">.</span><span class="na">tenantId</span><span class="p">(),</span><span class="w"> </span><span class="n">event</span><span class="p">.</span><span class="na">periodo</span><span class="p">());</span>
 <span class="w">    </span><span class="p">}</span>
 <span class="p">}</span>
 </code></pre></div>
-<p>El debounce Redis existente (30s, SETNX) maneja la deduplicación.</p>
+<p>El debounce Redis existente (30s, SETNX) maneja la deduplicación. <code>Source: CostoStructureChangedListener.java</code>.</p>
 <hr />
 <h2 id="migracion-flyway-v2">Migración Flyway — V2<a class="headerlink" href="#migracion-flyway-v2" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><span class="c1">-- V2__costos_engine.sql</span>

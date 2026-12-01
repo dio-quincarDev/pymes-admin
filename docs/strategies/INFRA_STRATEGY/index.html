@@ -2497,13 +2497,16 @@ Dockerfile. Antes el valor de <code>docker-compose.yml</code> era letra muerta: 
 leía <code>JAVA_TOOL_OPTIONS</code> (<code>MaxRAMPercentage=75</code>) y, sin <code>mem_limit</code>, ese 75%
 se calculaba sobre la RAM del host. Se eliminó ese porcentaje.</p>
 </blockquote>
-<div class="highlight"><pre><span></span><code><span class="c1"># docker-compose.yml — environment de auth-service, core-service y gateway</span>
+<div class="highlight"><pre><span></span><code><span class="c1"># docker-compose.yml — environment de auth-service y gateway</span>
 <span class="nt">JAVA_OPTS</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">-Xmx384m -Xms256m -XX:MaxMetaspaceSize=128m -XX:MaxDirectMemorySize=128m -XX:+ExitOnOutOfMemoryError -XX:+UseG1GC</span>
+
+<span class="c1"># core-service (JasperReports compila JRXML en runtime con ECJ)</span>
+<span class="nt">JAVA_OPTS</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">-Xmx384m -Xms256m -XX:MaxMetaspaceSize=256m -XX:MaxDirectMemorySize=128m -XX:+ExitOnOutOfMemoryError -XX:+UseG1GC</span>
 </code></pre></div>
 <ul>
 <li><code>-Xmx384m</code> — maximo heap</li>
 <li><code>-Xms256m</code> — heap inicial</li>
-<li><code>-XX:MaxMetaspaceSize=128m</code> — limite de metadatos</li>
+<li><code>-XX:MaxMetaspaceSize=128m</code> (<code>256m</code> en <code>core</code>) — limite de metadatos</li>
 <li><code>-XX:+UseG1GC</code> — GC eficiente en memoria</li>
 </ul>
 <hr />
@@ -2659,15 +2662,19 @@ exceso era el <code>RUN chown</code> duplicado en auth y core, más el JRE compl
 <td><strong>Applied</strong></td>
 </tr>
 <tr>
-<td><code>jlink</code> con 24 módulos (runtime 72 MB)</td>
+<td><code>jlink</code> en los 3 backends (<code>22</code> módulos / <code>72 MB</code> en auth y gateway; <code>26</code> módulos / <code>73 MB</code> en <code>core</code> con <code>java.compiler</code>, <code>jdk.management</code>, <code>jdk.net</code>, <code>jdk.xml.dom</code>)</td>
 <td><strong>Applied</strong> en los 3 backends</td>
 </tr>
 <tr>
-<td><code>JAVA_OPTS</code> con topes fijos, <code>ExitOnOutOfMemoryError</code> y <code>MaxDirectMemorySize=128m</code></td>
+<td><code>fontconfig</code> + <code>ttf-dejavu</code> en Alpine y sin <code>mvn dependency:go-offline</code> en <code>core</code></td>
+<td><strong>Applied</strong> en <code>backend/core/Dockerfile</code></td>
+</tr>
+<tr>
+<td><code>JAVA_OPTS</code> con topes fijos, <code>ExitOnOutOfMemoryError</code> y <code>MaxDirectMemorySize=128m</code> (<code>MaxMetaspaceSize=256m</code> en <code>core</code>)</td>
 <td><strong>Applied</strong></td>
 </tr>
 <tr>
-<td><code>mem_limit: 896m</code> por backend en el compose</td>
+<td><code>mem_limit: 896m</code> en auth/gateway y <code>1024m</code> en <code>core</code> en el compose</td>
 <td><strong>Applied</strong></td>
 </tr>
 <tr>
@@ -2687,8 +2694,11 @@ en el compose. Hay que cambiar los dos sitios.</p>
 "JVM heap used" con su techo y "JVM direct buffers used".</p>
 <p>Verificado: PDF real generado con el JRE recortado vía API — login con JWT de
 OWNER, <code>POST /api/v1/core/reportes/monthly?period=2026-11&amp;dryRun=true</code>, log
-<code>Monthly report run</code> sin <code>FAILED</code> ni errores de fuente/AWT. <code>java.desktop</code> y
-<code>jdk.localedata</code> están incluidos en la lista de módulos.</p>
+<code>Monthly report run</code> sin <code>FAILED</code> ni errores de fuente/AWT. Además, en <code>alpine:3.24</code>
+con el JRE <code>jlink</code> de 26 módulos (<code>java.desktop</code>, <code>jdk.localedata</code>, <code>jdk.xml.dom</code>,
+<code>java.compiler</code>, <code>jdk.management</code>, <code>jdk.net</code>) y <code>fontconfig</code> + <code>ttf-dejavu</code>,
+<code>MonthlyReport</code> y <code>QuarterlyReport</code> (con <code>pymeq-logo.svg</code> y <code>DejaVu Sans</code>)
+compilan y exportan PDF sin errores.</p>
 <hr />
 <h2 id="gestion-de-secretos">Gestion de Secretos<a class="headerlink" href="#gestion-de-secretos" title="Permanent link">&para;</a></h2>
 <p>No depender de <code>.env</code> editados manualmente en el servidor.</p>
