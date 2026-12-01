@@ -18,6 +18,7 @@ RUN mvn clean package -DskipTests -B
 FROM alpine:3.24
 WORKDIR /app
 RUN addgroup -S spring && adduser -S spring -G spring
+RUN apk add --no-cache fontconfig ttf-dejavu
 COPY --from=builder /opt/jre /opt/jre
 ENV PATH="/opt/jre/bin:$PATH"
 COPY --chown=spring:spring --from=builder /app/target/*.jar app.jar
