@@ -24,5 +24,5 @@ ENV PATH="/opt/jre/bin:$PATH"
 COPY --chown=spring:spring --from=builder /app/target/*.jar app.jar
 USER spring:spring
 EXPOSE 8082
-ENV JAVA_OPTS="-Xmx384m -Xms256m -XX:MaxMetaspaceSize=128m -XX:MaxDirectMemorySize=128m -XX:+ExitOnOutOfMemoryError -XX:+UseG1GC"
+ENV JAVA_OPTS="-Xmx384m -Xms256m -XX:MaxMetaspaceSize=256m -XX:MaxDirectMemorySize=128m -XX:+ExitOnOutOfMemoryError -XX:+UseG1GC"
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]
