@@ -67,13 +67,16 @@ Spring Boot sin limites explicitos consume RAM agresivamente.
 > se calculaba sobre la RAM del host. Se eliminó ese porcentaje.
 
 ```yaml
-# docker-compose.yml — environment de auth-service, core-service y gateway
+# docker-compose.yml — environment de auth-service y gateway
 JAVA_OPTS: -Xmx384m -Xms256m -XX:MaxMetaspaceSize=128m -XX:MaxDirectMemorySize=128m -XX:+ExitOnOutOfMemoryError -XX:+UseG1GC
+
+# core-service (JasperReports compila JRXML en runtime con ECJ)
+JAVA_OPTS: -Xmx384m -Xms256m -XX:MaxMetaspaceSize=256m -XX:MaxDirectMemorySize=128m -XX:+ExitOnOutOfMemoryError -XX:+UseG1GC
 ```
 
 - `-Xmx384m` — maximo heap
 - `-Xms256m` — heap inicial
-- `-XX:MaxMetaspaceSize=128m` — limite de metadatos
+- `-XX:MaxMetaspaceSize=128m` (`256m` en `core`) — limite de metadatos
 - `-XX:+UseG1GC` — GC eficiente en memoria
 
 ---
@@ -166,9 +169,10 @@ exceso era el `RUN chown` duplicado en auth y core, más el JRE completo de 158 
 | Acción | Estado |
 |--------|--------|
 | `COPY --chown=spring:spring` y borrar `RUN chown` en auth y core | **Applied** |
-| `jlink` con 24 módulos (runtime 72 MB) | **Applied** en los 3 backends |
-| `JAVA_OPTS` con topes fijos, `ExitOnOutOfMemoryError` y `MaxDirectMemorySize=128m` | **Applied** |
-| `mem_limit: 896m` por backend en el compose | **Applied** |
+| `jlink` en los 3 backends (`22` módulos / `72 MB` en auth y gateway; `26` módulos / `73 MB` en `core` con `java.compiler`, `jdk.management`, `jdk.net`, `jdk.xml.dom`) | **Applied** en los 3 backends |
+| `fontconfig` + `ttf-dejavu` en Alpine y sin `mvn dependency:go-offline` en `core` | **Applied** en `backend/core/Dockerfile` |
+| `JAVA_OPTS` con topes fijos, `ExitOnOutOfMemoryError` y `MaxDirectMemorySize=128m` (`MaxMetaspaceSize=256m` en `core`) | **Applied** |
+| `mem_limit: 896m` en auth/gateway y `1024m` en `core` en el compose | **Applied** |
 | Jar por capas (`layertools`) | **Descartado**: 0 MB de disco, solo reduce el pull |
 | Dockerfile único raíz con parámetro `SERVICE` (patrón bytebank) | **Descartado**: 5 archivos + 6 bloques de CD para el mismo resultado |
 
@@ -181,8 +185,11 @@ Verificado: `docker build`, `docker images`, health de los 3 backends y
 
 Verificado: PDF real generado con el JRE recortado vía API — login con JWT de
 OWNER, `POST /api/v1/core/reportes/monthly?period=2026-11&dryRun=true`, log
-`Monthly report run` sin `FAILED` ni errores de fuente/AWT. `java.desktop` y
-`jdk.localedata` están incluidos en la lista de módulos.
+`Monthly report run` sin `FAILED` ni errores de fuente/AWT. Además, en `alpine:3.24`
+con el JRE `jlink` de 26 módulos (`java.desktop`, `jdk.localedata`, `jdk.xml.dom`,
+`java.compiler`, `jdk.management`, `jdk.net`) y `fontconfig` + `ttf-dejavu`,
+`MonthlyReport` y `QuarterlyReport` (con `pymeq-logo.svg` y `DejaVu Sans`)
+compilan y exportan PDF sin errores.
 
 ---
 
