@@ -27,8 +27,8 @@ public class CostoController implements CostoApi {
     }
 
     @Override
-    public ResponseEntity<CollaboradorResponse> crearCollaborador(CollaboradorRequest request) {
-        return ResponseEntity.ok(costoService.crearCollaborador(request));
+    public ResponseEntity<CollaboradorResponse> crearCollaborador(UUID tenantId, CollaboradorRequest request) {
+        return ResponseEntity.ok(costoService.crearCollaborador(tenantId, request));
     }
 
     @Override
@@ -53,8 +53,8 @@ public class CostoController implements CostoApi {
     }
 
     @Override
-    public ResponseEntity<GastoFijoResponse> crearGastoFijo(GastoFijoRequest request) {
-        return ResponseEntity.ok(costoService.crearGastoFijo(request));
+    public ResponseEntity<GastoFijoResponse> crearGastoFijo(UUID tenantId, GastoFijoRequest request) {
+        return ResponseEntity.ok(costoService.crearGastoFijo(tenantId, request));
     }
 
     @Override

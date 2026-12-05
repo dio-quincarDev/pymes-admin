@@ -70,11 +70,11 @@ class PrestamoServiceImplTest {
     @Test
     void create_savesActiveLoanAndPublishesEvent() {
         var tenantId = UUID.randomUUID();
-        var request = new PrestamoRequest(tenantId, "Prestamo Banco", "Banco",
+        var request = new PrestamoRequest("Prestamo Banco", "Banco",
                 new BigDecimal("5000"), BigDecimal.ZERO, 12, LocalDate.of(2026, 1, 1));
         when(prestamoRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
-        var result = service.create(request);
+        var result = service.create(tenantId, request);
 
         assertThat(result.saldoPendiente()).isEqualByComparingTo("5000");
         assertThat(result.estado()).isEqualTo("ACTIVO");
@@ -89,7 +89,7 @@ class PrestamoServiceImplTest {
         var prestamo = prestamo(UUID.randomUUID(), new BigDecimal("1000"), new BigDecimal("1000"));
         when(prestamoRepository.findById(prestamo.getId())).thenReturn(Optional.of(prestamo));
 
-        var request = new PrestamoRequest(tenantId, "Nuevo", null,
+        var request = new PrestamoRequest("Nuevo", null,
                 new BigDecimal("1000"), null, null, LocalDate.of(2026, 1, 1));
 
         assertThatThrownBy(() -> service.update(prestamo.getId(), tenantId, request))

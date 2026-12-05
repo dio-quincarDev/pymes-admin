@@ -30,8 +30,8 @@ public class PrestamoController implements PrestamoApi {
     }
 
     @Override
-    public ResponseEntity<PrestamoResponse> create(PrestamoRequest request) {
-        return ResponseEntity.ok(prestamoService.create(request));
+    public ResponseEntity<PrestamoResponse> create(UUID tenantId, PrestamoRequest request) {
+        return ResponseEntity.ok(prestamoService.create(tenantId, request));
     }
 
     @Override

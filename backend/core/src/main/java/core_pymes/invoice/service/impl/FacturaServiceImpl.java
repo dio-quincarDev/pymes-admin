@@ -61,7 +61,7 @@ public class FacturaServiceImpl implements FacturaService {
 
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = "proveedores", key = "#id")
+    @Cacheable(cacheNames = "proveedores", key = "#tenantId + ':' + #id")
     public ProveedorResponse findProveedor(UUID id, UUID tenantId) {
         return mapper.toProveedorResponse(getProveedor(id, tenantId));
     }
@@ -69,9 +69,9 @@ public class FacturaServiceImpl implements FacturaService {
     @Override
     @Transactional
     @CacheEvict(cacheNames = "proveedores", allEntries = true)
-    public ProveedorResponse createProveedor(ProveedorRequest request) {
+    public ProveedorResponse createProveedor(UUID tenantId, ProveedorRequest request) {
         var proveedor = Proveedor.builder()
-                .tenantId(request.tenantId())
+                .tenantId(tenantId)
                 .name(request.name())
                 .contactName(request.contactName())
                 .contactPhone(request.contactPhone())
@@ -115,7 +115,7 @@ public class FacturaServiceImpl implements FacturaService {
 
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = "facturas", key = "#id")
+    @Cacheable(cacheNames = "facturas", key = "#tenantId + ':' + #id")
     public FacturaResponse findFactura(UUID id, UUID tenantId) {
         var factura = getFactura(id, tenantId);
         return mapper.toResponse(factura, mapper.toItemResponseList(factura.getItems()));
@@ -127,17 +127,17 @@ public class FacturaServiceImpl implements FacturaService {
         @CacheEvict(cacheNames = "facturas", allEntries = true),
         @CacheEvict(cacheNames = "productos", allEntries = true)
     })
-    public FacturaResponse createFactura(FacturaRequest request) {
+    public FacturaResponse createFactura(UUID tenantId, FacturaRequest request) {
         Proveedor proveedor = null;
         if (request.proveedorId() != null) {
             proveedor = proveedorRepository.findById(request.proveedorId())
                     .orElseThrow(() -> new ResourceNotFoundException("Proveedor not found: " + request.proveedorId()));
         }
 
-        var invoiceNumber = generateInvoiceNumber(request.tenantId(), request.fecha().getYear());
+        var invoiceNumber = generateInvoiceNumber(tenantId, request.fecha().getYear());
 
         var factura = Factura.builder()
-                .tenantId(request.tenantId())
+                .tenantId(tenantId)
                 .providerId(request.proveedorId())
                 .proveedor(proveedor)
                 .invoiceNumber(invoiceNumber)
@@ -156,7 +156,7 @@ public class FacturaServiceImpl implements FacturaService {
             if (request.colaboradorId() != null) {
                 colaborador = collaboradorRepository.findById(request.colaboradorId())
                         .orElseThrow(() -> new ResourceNotFoundException("Colaborador not found: " + request.colaboradorId()));
-                if (!colaborador.getTenantId().equals(request.tenantId())) {
+                if (!colaborador.getTenantId().equals(tenantId)) {
                     throw new ResourceNotFoundException("Colaborador not found: " + request.colaboradorId());
                 }
             }
@@ -201,7 +201,7 @@ public class FacturaServiceImpl implements FacturaService {
         BigDecimal exento = BigDecimal.ZERO;
         BigDecimal gravado = BigDecimal.ZERO;
         for (var itemReq : request.items()) {
-            var calc = buildItem(itemReq, productNameMap, presentacionMap, factura, request.tenantId(), request.fecha());
+            var calc = buildItem(itemReq, productNameMap, presentacionMap, factura, tenantId, request.fecha());
             subtotalNet = subtotalNet.add(calc.subtotal());
             itbmsTotal = itbmsTotal.add(calc.itbmsMonto());
             if (calc.itbmsTasa() == 0) exento = exento.add(calc.subtotal());

@@ -19,29 +19,29 @@ public interface FacturaApi {
 
     @Operation(summary = "List all invoices for a tenant")
     @GetMapping
-    ResponseEntity<List<FacturaResponse>> findAll(@RequestParam UUID tenantId);
+    ResponseEntity<List<FacturaResponse>> findAll(@RequestHeader("X-Tenant-Id") UUID tenantId);
 
     @Operation(summary = "Get invoice by ID")
     @GetMapping("/{id}")
-    ResponseEntity<FacturaResponse> findById(@PathVariable UUID id, @RequestParam UUID tenantId);
+    ResponseEntity<FacturaResponse> findById(@PathVariable UUID id, @RequestHeader("X-Tenant-Id") UUID tenantId);
 
     @Operation(summary = "Create an invoice")
     @PostMapping
     @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
-    ResponseEntity<FacturaResponse> create(@Valid @RequestBody FacturaRequest request);
+    ResponseEntity<FacturaResponse> create(@RequestHeader("X-Tenant-Id") UUID tenantId, @Valid @RequestBody FacturaRequest request);
 
     @Operation(summary = "Update an invoice (only REGISTRADA status)")
     @PutMapping("/{id}")
     @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
-    ResponseEntity<FacturaResponse> update(@PathVariable UUID id, @RequestParam UUID tenantId, @Valid @RequestBody FacturaRequest request);
+    ResponseEntity<FacturaResponse> update(@PathVariable UUID id, @RequestHeader("X-Tenant-Id") UUID tenantId, @Valid @RequestBody FacturaRequest request);
 
     @Operation(summary = "Mark invoice as paid")
     @PostMapping("/{id}/pagar")
     @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
-    ResponseEntity<FacturaResponse> pagar(@PathVariable UUID id, @RequestParam UUID tenantId);
+    ResponseEntity<FacturaResponse> pagar(@PathVariable UUID id, @RequestHeader("X-Tenant-Id") UUID tenantId);
 
     @Operation(summary = "Delete an invoice")
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('OWNER')")
-    ResponseEntity<Void> delete(@PathVariable UUID id, @RequestParam UUID tenantId);
+    ResponseEntity<Void> delete(@PathVariable UUID id, @RequestHeader("X-Tenant-Id") UUID tenantId);
 }

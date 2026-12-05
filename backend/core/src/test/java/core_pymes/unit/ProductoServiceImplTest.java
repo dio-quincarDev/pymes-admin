@@ -195,13 +195,13 @@ class ProductoServiceImplTest {
     @Test
     void create_withValidRequest_savesAndPublishesEvent() {
         var tenantId = UUID.randomUUID();
-        var request = new ProductoRequest(tenantId, "Arroz", "ARR-001", "ABARROTES", "Kg", null, null, null, null);
+        var request = new ProductoRequest("Arroz", "ARR-001", "ABARROTES", "Kg", null, null, null, null);
         var saved = Producto.builder().id(UUID.randomUUID()).tenantId(tenantId).name("Arroz").sku("ARR-001").build();
         when(productoRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         var response = new ProductoResponse(saved.getId(), tenantId, "Arroz", "ARR-001", null, null, null, true, null, null, List.of(), null, null, null, null, null, null, null);
         when(mapper.toResponse(any(), eq(List.of()), isNull())).thenReturn(response);
 
-        var result = service.create(request);
+        var result = service.create(tenantId, request);
 
         assertThat(result.name()).isEqualTo("Arroz");
         var captor = ArgumentCaptor.forClass(ProductoCreadoEvent.class);
@@ -233,9 +233,9 @@ class ProductoServiceImplTest {
     void create_withUnknownBaseUnit_throws() {
         var tenantId = UUID.randomUUID();
         when(jdbc.queryForObject(anyString(), eq(Integer.class), any(), any())).thenReturn(0);
-        var request = new ProductoRequest(tenantId, "Arroz", "ARR-001", "ABARROTES", "NO-EXISTE", null, null, null, null);
+        var request = new ProductoRequest("Arroz", "ARR-001", "ABARROTES", "NO-EXISTE", null, null, null, null);
 
-        assertThatThrownBy(() -> service.create(request))
+        assertThatThrownBy(() -> service.create(tenantId, request))
                 .isInstanceOf(InvalidInputException.class)
                 .hasMessageContaining("Unidad base invalida");
     }
@@ -258,7 +258,7 @@ class ProductoServiceImplTest {
     @Test
     void create_autoSku_whenTenantEmpty_generatesP0001() {
         var tenantId = UUID.randomUUID();
-        var request = new ProductoRequest(tenantId, "Arroz", null, "ABARROTES", "Kg", null, null, null, null);
+        var request = new ProductoRequest("Arroz", null, "ABARROTES", "Kg", null, null, null, null);
         when(productoRepository.findTopSkuByTenantId(tenantId)).thenReturn(Optional.empty());
         when(productoRepository.save(any())).thenAnswer(i -> {
             Producto p = i.getArgument(0); p.setId(UUID.randomUUID()); return p;
@@ -266,7 +266,7 @@ class ProductoServiceImplTest {
         when(mapper.toResponse(any(), eq(List.of()), isNull())).thenReturn(
                 new ProductoResponse(UUID.randomUUID(), tenantId, "Arroz", "P-0001", null, null, null, true, null, null, List.of(), null, null, null, null, null, null, null));
 
-        var result = service.create(request);
+        var result = service.create(tenantId, request);
 
         assertThat(result.sku()).isEqualTo("P-0001");
         var captor = ArgumentCaptor.forClass(Producto.class);
@@ -277,7 +277,7 @@ class ProductoServiceImplTest {
     @Test
     void create_autoSku_whenMaxExists_generatesMaxPlusOne() {
         var tenantId = UUID.randomUUID();
-        var request = new ProductoRequest(tenantId, "Arroz", "  ", "ABARROTES", "Kg", null, null, null, null);
+        var request = new ProductoRequest("Arroz", "  ", "ABARROTES", "Kg", null, null, null, null);
         when(productoRepository.findTopSkuByTenantId(tenantId)).thenReturn(Optional.of("P-0005"));
         when(productoRepository.save(any())).thenAnswer(i -> {
             Producto p = i.getArgument(0); p.setId(UUID.randomUUID()); return p;
@@ -285,7 +285,7 @@ class ProductoServiceImplTest {
         when(mapper.toResponse(any(), eq(List.of()), isNull())).thenReturn(
                 new ProductoResponse(UUID.randomUUID(), tenantId, "Arroz", "P-0006", null, null, null, true, null, null, List.of(), null, null, null, null, null, null, null));
 
-        var result = service.create(request);
+        var result = service.create(tenantId, request);
 
         assertThat(result.sku()).isEqualTo("P-0006");
         var captor = ArgumentCaptor.forClass(Producto.class);
@@ -296,7 +296,7 @@ class ProductoServiceImplTest {
     @Test
     void create_autoSku_collision_retrySucceeds() {
         var tenantId = UUID.randomUUID();
-        var request = new ProductoRequest(tenantId, "Arroz", null, "ABARROTES", "Kg", null, null, null, null);
+        var request = new ProductoRequest("Arroz", null, "ABARROTES", "Kg", null, null, null, null);
         when(productoRepository.findTopSkuByTenantId(tenantId)).thenReturn(Optional.of("P-0003"));
         when(productoRepository.save(any()))
                 .thenThrow(new DataIntegrityViolationException("duplicate key idx_products_tenant_sku"))
@@ -304,7 +304,7 @@ class ProductoServiceImplTest {
         when(mapper.toResponse(any(), eq(List.of()), isNull())).thenReturn(
                 new ProductoResponse(UUID.randomUUID(), tenantId, "Arroz", "P-0005", null, null, null, true, null, null, List.of(), null, null, null, null, null, null, null));
 
-        var result = service.create(request);
+        var result = service.create(tenantId, request);
 
         assertThat(result.sku()).isEqualTo("P-0005");
         var captor = ArgumentCaptor.forClass(Producto.class);
@@ -316,10 +316,10 @@ class ProductoServiceImplTest {
     @Test
     void create_withManualSku_duplicate_throws409() {
         var tenantId = UUID.randomUUID();
-        var request = new ProductoRequest(tenantId, "Arroz", "P-0001", "ABARROTES", "Kg", null, null, null, null);
+        var request = new ProductoRequest("Arroz", "P-0001", "ABARROTES", "Kg", null, null, null, null);
         when(productoRepository.existsByTenantIdAndSku(tenantId, "P-0001")).thenReturn(true);
 
-        assertThatThrownBy(() -> service.create(request))
+        assertThatThrownBy(() -> service.create(tenantId, request))
                 .isInstanceOf(DuplicateResourceException.class)
                 .hasMessageContaining("SKU already exists");
         verify(productoRepository, never()).save(any());
@@ -328,13 +328,13 @@ class ProductoServiceImplTest {
     @Test
     void create_autoSku_zeroPaddedFourDigits() {
         var tenantId = UUID.randomUUID();
-        var request = new ProductoRequest(tenantId, "Arroz", null, "ABARROTES", "Kg", null, null, null, null);
+        var request = new ProductoRequest("Arroz", null, "ABARROTES", "Kg", null, null, null, null);
         when(productoRepository.findTopSkuByTenantId(tenantId)).thenReturn(Optional.of("P-0009"));
         when(productoRepository.save(any())).thenAnswer(i -> { Producto p = i.getArgument(0); p.setId(UUID.randomUUID()); return p; });
         when(mapper.toResponse(any(), eq(List.of()), isNull())).thenReturn(
                 new ProductoResponse(UUID.randomUUID(), tenantId, "Arroz", "P-0010", null, null, null, true, null, null, List.of(), null, null, null, null, null, null, null));
 
-        service.create(request);
+        service.create(tenantId, request);
 
         var captor = ArgumentCaptor.forClass(Producto.class);
         verify(productoRepository).save(captor.capture());
@@ -344,14 +344,14 @@ class ProductoServiceImplTest {
     @Test
     void create_autoSku_nonNumericTopSku_treatedAsZero() {
         var tenantId = UUID.randomUUID();
-        var request = new ProductoRequest(tenantId, "Arroz", null, "ABARROTES", "Kg", null, null, null, null);
+        var request = new ProductoRequest("Arroz", null, "ABARROTES", "Kg", null, null, null, null);
         // top sku is custom like CUSTOM-1 filtered by LIKE 'P-%' should not happen, but if max is P-XYZ fallback to 0
         when(productoRepository.findTopSkuByTenantId(tenantId)).thenReturn(Optional.of("P-XYZ"));
         when(productoRepository.save(any())).thenAnswer(i -> { Producto p = i.getArgument(0); p.setId(UUID.randomUUID()); return p; });
         when(mapper.toResponse(any(), eq(List.of()), isNull())).thenReturn(
                 new ProductoResponse(UUID.randomUUID(), tenantId, "Arroz", "P-0001", null, null, null, true, null, null, List.of(), null, null, null, null, null, null, null));
 
-        var result = service.create(request);
+        var result = service.create(tenantId, request);
         assertThat(result.sku()).isEqualTo("P-0001");
     }
 }

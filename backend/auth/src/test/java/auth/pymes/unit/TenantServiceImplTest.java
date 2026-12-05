@@ -14,6 +14,7 @@ import auth.pymes.common.models.enums.PlanName;
 import auth.pymes.common.models.enums.RoleName;
 import auth.pymes.common.models.mappers.TenantMapper;
 import auth.pymes.common.models.mappers.UserMapper;
+import auth.pymes.repositories.RefreshTokenRepository;
 import auth.pymes.repositories.TenantRepository;
 import auth.pymes.repositories.UserEntityRepository;
 import auth.pymes.repositories.UserTenantRepository;
@@ -53,6 +54,8 @@ public class TenantServiceImplTest {
     private TenantRepository tenantRepository;
     @Mock
     private UserTenantRepository userTenantRepository;
+    @Mock
+    private RefreshTokenRepository refreshTokenRepository;
     @Mock
     private JwtService jwtService;
     @Mock
@@ -234,6 +237,7 @@ public class TenantServiceImplTest {
 
         // Assert
         verify(tenantRepository).save(argThat(t -> !t.getIsActive()));
+        verify(refreshTokenRepository).deleteByTenantId(tenantId);
     }
 
     @Test

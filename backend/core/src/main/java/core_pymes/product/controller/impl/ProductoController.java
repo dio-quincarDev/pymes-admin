@@ -39,8 +39,8 @@ public class ProductoController implements ProductoApi {
     }
 
     @Override
-    public ResponseEntity<ProductoResponse> create(ProductoRequest request) {
-        return ResponseEntity.ok(productoService.create(request));
+    public ResponseEntity<ProductoResponse> create(UUID tenantId, ProductoRequest request) {
+        return ResponseEntity.ok(productoService.create(tenantId, request));
     }
 
     @Override

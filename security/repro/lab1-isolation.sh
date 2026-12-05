@@ -20,24 +20,35 @@ if [ "$(curl -s -o /dev/null -w '%{http_code}' "$GW/core/productos?tenantId=$TEN
 fi
 
 ds001() {
-  echo "== DS-001a: A lee/crea el patrimonio de B via @PathVariable =="
-  echo "   GET /core/patrimonio/$TENANT_B con token de A"
+  echo "== DS-001a: A intenta leer el patrimonio de B via @PathVariable =="
   curl -s -w "\nHTTP %{http_code}\n" "$GW/core/patrimonio/$TENANT_B" \
     -H "Authorization: Bearer $TOKEN_A"
 
-  echo "== DS-001b: A crea un producto EN B via body (create no recibe tenantId como param) =="
-  local existing
-  existing=$(curl -s "$GW/core/productos?tenantId=$TENANT_B" -H "Authorization: Bearer $TOKEN_B" \
-    | jq '[.[] | select(.name == "Producto Fantasma creado por A")] | length')
-  if [ "$existing" -gt 0 ]; then
-    echo "(ya existe de una corrida anterior; no se crea otro)"
+  echo "== DS-001b: A intenta crear un producto EN B via body (create no recibe tenantId como param) =="
+  local ghost='Producto Fantasma creado por A' stale
+  # Borra los artefactos de auditorias previas para que el ataque sea repetible.
+  for par in "$TENANT_A:$TOKEN_A" "$TENANT_B:$TOKEN_B"; do
+    local t=${par%%:*} tok=${par#*:}
+    stale=$(curl -s "$GW/core/productos?tenantId=$t" -H "Authorization: Bearer $tok" \
+      | jq -r --arg n "$ghost" '[.[] | select(.name == $n)][0].id // empty')
+    if [ -n "$stale" ]; then
+      curl -s -o /dev/null -X DELETE "$GW/core/productos/$stale?tenantId=$t" \
+        -H "Authorization: Bearer $tok"
+    fi
+  done
+
+  curl -s -w "\nHTTP %{http_code}\n" -X POST "$GW/core/productos" \
+    -H "Authorization: Bearer $TOKEN_A" -H 'Content-Type: application/json' \
+    -d "{\"tenantId\":\"$TENANT_B\",\"name\":\"$ghost\"}"
+  echo "-- productos que ve B ahora (no debe aparecer el fantasma):"
+  local productos_b
+  productos_b=$(curl -s "$GW/core/productos?tenantId=$TENANT_B" -H "Authorization: Bearer $TOKEN_B")
+  jq -c '[.[].name]' <<<"$productos_b"
+  if jq -e --arg n "$ghost" 'any(.[]; .name == $n)' <<<"$productos_b" >/dev/null; then
+    echo "   FAIL: el producto creado por A aparecio en B"
   else
-    curl -s -w "\nHTTP %{http_code}\n" -X POST "$GW/core/productos" \
-      -H "Authorization: Bearer $TOKEN_A" -H 'Content-Type: application/json' \
-      -d "{\"tenantId\":\"$TENANT_B\",\"name\":\"Producto Fantasma creado por A\"}"
+    echo "   OK: el tenantId del body fue ignorado; el producto quedo en A"
   fi
-  echo "-- productos que ve B ahora:"
-  curl -s "$GW/core/productos?tenantId=$TENANT_B" -H "Authorization: Bearer $TOKEN_B" | jq -c '[.[].name]'
 }
 
 ds002() {
@@ -109,9 +120,12 @@ ds002() {
 ds003() {
   local id
   id=$(curl -s "$GW/core/productos?tenantId=$TENANT_B" -H "Authorization: Bearer $TOKEN_B" \
-    | jq -r '[.[] | select(.name == "Producto Fantasma creado por A")][0].id')
-  if [ -z "$id" ] || [ "$id" = "null" ]; then
-    echo "Falta el producto de B: corre primero './lab1-isolation.sh ds001'"; return 1
+    | jq -r '.[0].id // empty')
+  if [ -z "$id" ]; then
+    # El producto se crea legitimamente con el token de B; el ataque no depende del artefacto de DS-001.
+    id=$(curl -s -X POST "$GW/core/productos" \
+      -H "Authorization: Bearer $TOKEN_B" -H 'Content-Type: application/json' \
+      -d '{"name":"Producto Cache B","sku":"CACHE-B-001"}' | jq -r '.id')
   fi
 
   echo "== DS-003: @Cacheable(key=\"#id\") sin tenant (latente: cache deshabilitada) =="
@@ -148,18 +162,21 @@ ds005() {
   curl -s -o /dev/null -w "   shutdown: HTTP %{http_code}\n" -X DELETE \
     "$GW/tenants/$TENANT_B" -H "Authorization: Bearer $token_b"
 
-  echo "3) El MISMO access token sigue operando tras el shutdown (200 = no revocado)"
+  echo "3) El MISMO access token sigue operando tras el shutdown (200 = no revocado, vive <=15 min)"
   curl -s -o /dev/null -w "   GET productos B: HTTP %{http_code}\n" \
     "$GW/core/productos?tenantId=$TENANT_B" -H "Authorization: Bearer $token_b"
 
-  echo "4) El refresh token emite un access token NUEVO para la empresa suspendida"
-  local resp_refresh new_token
-  resp_refresh=$(curl -s -X POST "$GW/auth/refresh" -H 'Content-Type: application/json' \
+  echo "4) El refresh de la empresa suspendida debe ser rechazado"
+  local resp_refresh code_refresh
+  resp_refresh=$(curl -s -w "\n%{http_code}" -X POST "$GW/auth/refresh" -H 'Content-Type: application/json' \
     -d "{\"refreshToken\":\"$refresh_b\"}")
-  new_token=$(jq -r '.data.accessToken' <<<"$resp_refresh")
-  echo "   tenant en la respuesta: $(jq -c '.data.activeTenant' <<<"$resp_refresh")"
-  echo "   claims del token nuevo: $(claims "$new_token")"
-  echo "   GET productos B con el token NUEVO: $(curl -s -o /dev/null -w 'HTTP %{http_code}' "$GW/core/productos?tenantId=$TENANT_B" -H "Authorization: Bearer $new_token")"
+  code_refresh=$(tail -n1 <<<"$resp_refresh")
+  resp_refresh=$(sed '$d' <<<"$resp_refresh")
+  if [ "$code_refresh" = "200" ]; then
+    echo "   FAIL: refresh emitio un token nuevo: $(claims "$(jq -r '.data.accessToken' <<<"$resp_refresh")")"
+  else
+    echo "   OK: refresh rechazado con HTTP $code_refresh -> $(jq -c '{codigo,message}' <<<"$resp_refresh" 2>/dev/null || echo "$resp_refresh")"
+  fi
 
   echo "5) Restaurando B para no romper los demas labs"
   docker compose exec -T postgres sh -c \
@@ -168,10 +185,12 @@ ds005() {
 }
 
 ds007() {
-  echo "== DS-007: OWNER de A dispara el reporte global (period 2026-11, dryRun) =="
+  echo "== DS-007: OWNER de A dispara el reporte de su empresa (period 2026-11, dryRun) =="
   curl -s -w "\nHTTP %{http_code}\n" -X POST \
     "$GW/core/reportes/monthly?period=2026-11&dryRun=true" \
     -H "Authorization: Bearer $TOKEN_A"
+  echo "-- scheduler: solo debe haber procesado el tenant de A"
+  docker compose logs --since 1m core-service 2>&1 | grep "Monthly report run" | tail -5
   echo "-- alcance real de findOwners() (owners de TODOS los tenants):"
   docker compose exec -T postgres sh -c \
     'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "SELECT ut.tenant_id, u.email FROM auth.user_tenants ut JOIN auth.users u ON u.id = ut.user_id JOIN auth.tenants t ON t.id = ut.tenant_id WHERE ut.role = '"'"'OWNER'"'"' AND ut.is_active AND u.is_active AND t.is_active ORDER BY u.email;"'

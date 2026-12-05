@@ -257,7 +257,7 @@ public class AuthServiceImplTest {
         UserEntity user = UserEntity.builder().id(userId).email("user@example.com").isActive(true).build();
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
 
-        Tenant tenant = Tenant.builder().id(tenantId).name("Active Tenant").plan(PlanName.FREE).build();
+        Tenant tenant = Tenant.builder().id(tenantId).name("Active Tenant").plan(PlanName.FREE).isActive(true).build();
         UserTenant userTenant = UserTenant.builder().tenantId(tenantId).role(RoleName.ADMIN).isActive(true).build();
         
         when(userTenantRepository.findByUserIdAndTenantId(userId, tenantId)).thenReturn(Optional.of(userTenant));
@@ -273,6 +273,57 @@ public class AuthServiceImplTest {
 
         assertThat(response.accessToken()).isEqualTo("new-access");
         verify(jwtService).saveRefreshToken(user, tenantId, "new-refresh");
+    }
+
+    @Test
+    void refreshToken_WithInactiveTenant_ThrowsAuthorizationException() {
+        String refreshToken = "valid-refresh-token";
+        TokenRefreshRequest request = new TokenRefreshRequest(refreshToken);
+
+        UUID userId = UUID.randomUUID();
+        UUID tenantId = UUID.randomUUID();
+        when(jwtService.validateAndRevokeRefreshToken(refreshToken))
+                .thenReturn(new JwtService.RefreshTokenValidation(userId, tenantId));
+
+        UserEntity user = UserEntity.builder().id(userId).email("user@example.com").isActive(true).build();
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+
+        Tenant tenant = Tenant.builder().id(tenantId).name("Suspended Tenant").plan(PlanName.FREE).isActive(false).build();
+        UserTenant userTenant = UserTenant.builder().tenantId(tenantId).role(RoleName.OWNER).isActive(true).build();
+
+        when(userTenantRepository.findByUserIdAndTenantId(userId, tenantId)).thenReturn(Optional.of(userTenant));
+        when(tenantRepository.findById(tenantId)).thenReturn(Optional.of(tenant));
+
+        assertThatThrownBy(() -> authService.refreshToken(request))
+                .isInstanceOf(AuthorizationException.class);
+        verify(jwtService, never()).generateAccessToken(any(), any(), any(), any());
+    }
+
+    @Test
+    void refreshToken_WithRevokedMembership_DoesNotReuseInactiveRelation() {
+        String refreshToken = "valid-refresh-token";
+        TokenRefreshRequest request = new TokenRefreshRequest(refreshToken);
+
+        UUID userId = UUID.randomUUID();
+        UUID tenantId = UUID.randomUUID();
+        when(jwtService.validateAndRevokeRefreshToken(refreshToken))
+                .thenReturn(new JwtService.RefreshTokenValidation(userId, tenantId));
+
+        UserEntity user = UserEntity.builder().id(userId).email("user@example.com").isActive(true).build();
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+
+        UserTenant revoked = UserTenant.builder().tenantId(tenantId).role(RoleName.OWNER).isActive(false).build();
+        when(userTenantRepository.findByUserIdAndTenantId(userId, tenantId)).thenReturn(Optional.of(revoked));
+        when(userTenantRepository.findByUserIdAndIsActiveTrue(userId)).thenReturn(List.of());
+
+        when(userMapper.toResponse(any())).thenReturn(new UserEntityResponse(user.getId(), user.getEmail(), "Name", null, AuthProvider.LOCAL, null, null, null));
+        when(jwtService.generateAccessToken(any(), any(), any(), any())).thenReturn("new-access");
+        when(jwtService.generateRefreshToken(user)).thenReturn("new-refresh");
+
+        AuthResponse response = authService.refreshToken(request);
+
+        verify(jwtService).generateAccessToken(user, null, "VIEWER", "FREE");
+        assertThat(response.activeTenant()).isNull();
     }
 
     @Test

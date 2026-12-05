@@ -11,7 +11,7 @@ public interface FacturaService {
 
     ProveedorResponse findProveedor(UUID id, UUID tenantId);
 
-    ProveedorResponse createProveedor(ProveedorRequest request);
+    ProveedorResponse createProveedor(UUID tenantId, ProveedorRequest request);
 
     ProveedorResponse updateProveedor(UUID id, UUID tenantId, ProveedorRequest request);
 
@@ -21,7 +21,7 @@ public interface FacturaService {
 
     FacturaResponse findFactura(UUID id, UUID tenantId);
 
-    FacturaResponse createFactura(FacturaRequest request);
+    FacturaResponse createFactura(UUID tenantId, FacturaRequest request);
 
     FacturaResponse updateFactura(UUID id, UUID tenantId, FacturaRequest request);
 

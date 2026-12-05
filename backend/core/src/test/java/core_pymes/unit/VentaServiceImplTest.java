@@ -48,7 +48,7 @@ class VentaServiceImplTest {
         when(repository.save(any(VentaDiaria.class))).thenAnswer(inv -> inv.getArgument(0));
 
         var response = service.update(venta.getId(), tenantId,
-                new VentaRequest(tenantId, LocalDate.of(2026, 11, 5),
+                new VentaRequest(LocalDate.of(2026, 11, 5),
                         new BigDecimal("150"), "editada", null));
 
         assertThat(response.fecha()).isEqualTo(LocalDate.of(2026, 11, 5));

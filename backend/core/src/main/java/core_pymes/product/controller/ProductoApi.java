@@ -23,49 +23,49 @@ public interface ProductoApi {
 
     @Operation(summary = "List all products for a tenant")
     @GetMapping
-    ResponseEntity<List<ProductoResponse>> findAll(@RequestParam UUID tenantId);
+    ResponseEntity<List<ProductoResponse>> findAll(@RequestHeader("X-Tenant-Id") UUID tenantId);
 
     @Operation(summary = "Search products with optional category filter, name search, and pagination")
     @GetMapping("/search")
     ResponseEntity<Page<ProductoResponse>> search(
-            @RequestParam UUID tenantId,
+            @RequestHeader("X-Tenant-Id") UUID tenantId,
             @RequestParam(required = false) String category,
             @RequestParam(required = false) String search,
             Pageable pageable);
 
     @Operation(summary = "Get product by ID")
     @GetMapping("/{id}")
-    ResponseEntity<ProductoResponse> findById(@PathVariable UUID id, @RequestParam UUID tenantId);
+    ResponseEntity<ProductoResponse> findById(@PathVariable UUID id, @RequestHeader("X-Tenant-Id") UUID tenantId);
 
     @Operation(summary = "Create a product")
     @PostMapping
     @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
-    ResponseEntity<ProductoResponse> create(@Valid @RequestBody ProductoRequest request);
+    ResponseEntity<ProductoResponse> create(@RequestHeader("X-Tenant-Id") UUID tenantId, @Valid @RequestBody ProductoRequest request);
 
     @Operation(summary = "Update a product")
     @PutMapping("/{id}")
     @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
-    ResponseEntity<ProductoResponse> update(@PathVariable UUID id, @RequestParam UUID tenantId,
+    ResponseEntity<ProductoResponse> update(@PathVariable UUID id, @RequestHeader("X-Tenant-Id") UUID tenantId,
                                             @Valid @RequestBody ProductoRequest request);
 
     @Operation(summary = "Delete a product")
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
-    ResponseEntity<Void> delete(@PathVariable UUID id, @RequestParam UUID tenantId);
+    ResponseEntity<Void> delete(@PathVariable UUID id, @RequestHeader("X-Tenant-Id") UUID tenantId);
 
     @Operation(summary = "List presentations for a product")
     @GetMapping("/{id}/presentaciones")
     ResponseEntity<List<PresentacionResponse>> findPresentaciones(@PathVariable UUID id,
-                                                                  @RequestParam UUID tenantId);
+                                                                  @RequestHeader("X-Tenant-Id") UUID tenantId);
 
     @Operation(summary = "Add a presentation to a product")
     @PostMapping("/{id}/presentaciones")
     @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
-    ResponseEntity<PresentacionResponse> addPresentacion(@PathVariable UUID id, @RequestParam UUID tenantId,
+    ResponseEntity<PresentacionResponse> addPresentacion(@PathVariable UUID id, @RequestHeader("X-Tenant-Id") UUID tenantId,
                                                          @Valid @RequestBody PresentacionRequest request);
 
     @Operation(summary = "Delete a presentation")
     @DeleteMapping("/presentaciones/{presentacionId}")
     @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
-    ResponseEntity<Void> deletePresentacion(@PathVariable UUID presentacionId, @RequestParam UUID tenantId);
+    ResponseEntity<Void> deletePresentacion(@PathVariable UUID presentacionId, @RequestHeader("X-Tenant-Id") UUID tenantId);
 }

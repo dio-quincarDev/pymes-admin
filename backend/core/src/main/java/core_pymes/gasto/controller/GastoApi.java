@@ -19,25 +19,25 @@ public interface GastoApi {
 
     @Operation(summary = "List all operating expenses for a tenant")
     @GetMapping
-    ResponseEntity<List<GastoResponse>> findAll(@RequestParam UUID tenantId);
+    ResponseEntity<List<GastoResponse>> findAll(@RequestHeader("X-Tenant-Id") UUID tenantId);
 
     @Operation(summary = "Get operating expense by ID")
     @GetMapping("/{id}")
-    ResponseEntity<GastoResponse> findById(@PathVariable UUID id, @RequestParam UUID tenantId);
+    ResponseEntity<GastoResponse> findById(@PathVariable UUID id, @RequestHeader("X-Tenant-Id") UUID tenantId);
 
     @Operation(summary = "Create an operating expense")
     @PostMapping
     @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
-    ResponseEntity<GastoResponse> create(@Valid @RequestBody GastoRequest request);
+    ResponseEntity<GastoResponse> create(@RequestHeader("X-Tenant-Id") UUID tenantId, @Valid @RequestBody GastoRequest request);
 
     @Operation(summary = "Update an operating expense")
     @PutMapping("/{id}")
     @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
-    ResponseEntity<GastoResponse> update(@PathVariable UUID id, @RequestParam UUID tenantId,
+    ResponseEntity<GastoResponse> update(@PathVariable UUID id, @RequestHeader("X-Tenant-Id") UUID tenantId,
                                           @Valid @RequestBody GastoRequest request);
 
     @Operation(summary = "Delete an operating expense")
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
-    ResponseEntity<Void> delete(@PathVariable UUID id, @RequestParam UUID tenantId);
+    ResponseEntity<Void> delete(@PathVariable UUID id, @RequestHeader("X-Tenant-Id") UUID tenantId);
 }

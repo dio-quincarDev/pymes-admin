@@ -38,7 +38,7 @@ class ProductoIntegrationTest extends AbstractIntegrationTest {
                 "sku", "ARR-001",
                 "category", "ABARROTES"));
 
-        var result = mockMvc.perform(post("/api/v1/core/productos")
+        var result = mockMvc.perform(post("/api/v1/core/productos").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isOk())
@@ -52,7 +52,7 @@ class ProductoIntegrationTest extends AbstractIntegrationTest {
 
         var id = objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
 
-        mockMvc.perform(get("/api/v1/core/productos/{id}?tenantId={tid}", id, tenantId))
+        mockMvc.perform(get("/api/v1/core/productos/{id}", id).header("X-Tenant-Id", tenantId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Arroz"))
                 .andExpect(jsonPath("$.sku").value("ARR-001"));
@@ -64,18 +64,18 @@ class ProductoIntegrationTest extends AbstractIntegrationTest {
         var tenantId = UUID.randomUUID();
 
         // Onboarding restaurante para tener catalogo de unidades
-        mockMvc.perform(post("/api/v1/core/setup/{tenantId}/onboarding", tenantId)
+        mockMvc.perform(post("/api/v1/core/setup/onboarding").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("industry", "restaurante"))))
                 .andExpect(status().isOk());
 
         // ID real del catalogo
-        var preview = objectMapper.readTree(mockMvc.perform(get("/api/v1/core/setup/preview/restaurante"))
+        var preview = objectMapper.readTree(mockMvc.perform(get("/api/v1/core/setup/preview/restaurante").header("X-Tenant-Id", UUID.randomUUID()))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         var unitId = preview.get("units").get(0).get("code").asText();
 
         // ID valido -> 200
-        mockMvc.perform(post("/api/v1/core/productos")
+        mockMvc.perform(post("/api/v1/core/productos").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "tenantId", tenantId.toString(), "name", "Arroz",
@@ -84,7 +84,7 @@ class ProductoIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.baseUnit").value(unitId));
 
         // Texto libre ("Kg") -> 400 aunque exista en el catalogo por nombre
-        mockMvc.perform(post("/api/v1/core/productos")
+        mockMvc.perform(post("/api/v1/core/productos").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "tenantId", tenantId.toString(), "name", "Frijol",
@@ -100,20 +100,20 @@ class ProductoIntegrationTest extends AbstractIntegrationTest {
         var productBody = objectMapper.writeValueAsString(Map.of(
                 "tenantId", tenantId.toString(), "name", "Coca-Cola", "sku", "COLA-001"));
 
-        var productResult = mockMvc.perform(post("/api/v1/core/productos")
+        var productResult = mockMvc.perform(post("/api/v1/core/productos").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON).content(productBody))
                 .andExpect(status().isOk()).andReturn();
         var productId = objectMapper.readTree(productResult.getResponse().getContentAsString()).get("id").asText();
 
         var presBody = objectMapper.writeValueAsString(Map.of("name", "Caja x24", "conversion", 24));
 
-        mockMvc.perform(post("/api/v1/core/productos/{id}/presentaciones?tenantId={tid}", productId, tenantId)
+        mockMvc.perform(post("/api/v1/core/productos/{id}/presentaciones", productId).header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON).content(presBody))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Caja x24"))
                 .andExpect(jsonPath("$.conversion").value(24));
 
-        mockMvc.perform(get("/api/v1/core/productos/{id}/presentaciones?tenantId={tid}", productId, tenantId))
+        mockMvc.perform(get("/api/v1/core/productos/{id}/presentaciones", productId).header("X-Tenant-Id", tenantId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].name").value("Caja x24"))
                 .andExpect(jsonPath("$[0].conversion").value(24));
@@ -128,11 +128,11 @@ class ProductoIntegrationTest extends AbstractIntegrationTest {
         var body = objectMapper.writeValueAsString(Map.of(
                 "tenantId", tenantA.toString(), "name", "Leche", "sku", "LEC-001"));
 
-        mockMvc.perform(post("/api/v1/core/productos")
+        mockMvc.perform(post("/api/v1/core/productos").header("X-Tenant-Id", tenantA)
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(get("/api/v1/core/productos?tenantId={tid}", tenantB))
+        mockMvc.perform(get("/api/v1/core/productos").header("X-Tenant-Id", tenantB))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
     }
@@ -145,15 +145,15 @@ class ProductoIntegrationTest extends AbstractIntegrationTest {
         var body = objectMapper.writeValueAsString(Map.of(
                 "tenantId", tenantId.toString(), "name", "Pan", "sku", "PAN-001"));
 
-        var result = mockMvc.perform(post("/api/v1/core/productos")
+        var result = mockMvc.perform(post("/api/v1/core/productos").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk()).andReturn();
         var id = objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
 
-        mockMvc.perform(delete("/api/v1/core/productos/{id}?tenantId={tid}", id, tenantId))
+        mockMvc.perform(delete("/api/v1/core/productos/{id}", id).header("X-Tenant-Id", tenantId))
                 .andExpect(status().isNoContent());
 
-        mockMvc.perform(get("/api/v1/core/productos/{id}?tenantId={tid}", id, tenantId))
+        mockMvc.perform(get("/api/v1/core/productos/{id}", id).header("X-Tenant-Id", tenantId))
                 .andExpect(status().isNotFound());
     }
 }

@@ -21,11 +21,11 @@ Hallazgos del Lab 1:
 
 | # | Hallazgo | Estado dinámico |
 |---|---|---|
-| [DS-001](findings/DS-001.md) | El tenant del body/path sustituye al autenticado | Confirmado |
-| [DS-002](findings/DS-002.md) | El gateway conserva el tenant del cliente si el JWT no tiene empresa | Confirmado |
-| [DS-003](findings/DS-003.md) | La caché se salta la comprobación de pertenencia | Latente (caché inerte) |
-| [DS-005](findings/DS-005.md) | Suspender/expulsar no corta las sesiones | Confirmado |
-| [DS-007](findings/DS-007.md) | Cualquier OWNER dispara los reportes de todo el sistema | Confirmado |
+| [DS-001](findings/DS-001.md) | El tenant del body/path sustituye al autenticado | Cerrado (2026-12-05) |
+| [DS-002](findings/DS-002.md) | El gateway conserva el tenant del cliente si el JWT no tiene empresa | Cerrado (2026-12-05) |
+| [DS-003](findings/DS-003.md) | La caché se salta la comprobación de pertenencia | Cerrado (2026-12-05) |
+| [DS-005](findings/DS-005.md) | Suspender/expulsar no corta las sesiones | Cerrado (2026-12-05) |
+| [DS-007](findings/DS-007.md) | Cualquier OWNER dispara los reportes de todo el sistema | Cerrado (2026-12-05) |
 
 ## Cómo reproducir
 

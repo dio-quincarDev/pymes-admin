@@ -180,7 +180,7 @@ async function loadData() {
     const [prodRes, provRes, setupRes] = await Promise.all([
       productoService.getAll(tenantId),
       proveedorService.getAll(tenantId),
-      api.get<SetupInfo>(`/core/setup/${tenantId}`),
+      api.get<SetupInfo>('/core/setup'),
     ])
     products.value = prodRes.data
     supplierCount.value = provRes.data.length

@@ -40,7 +40,7 @@ class FacturaIntegrationTest extends AbstractIntegrationTest {
                 "contactPhone", "555-0100",
                 "contactEmail", "carlos@abc.com"));
 
-        var result = mockMvc.perform(post("/api/v1/core/proveedores")
+        var result = mockMvc.perform(post("/api/v1/core/proveedores").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isOk())
@@ -52,7 +52,7 @@ class FacturaIntegrationTest extends AbstractIntegrationTest {
 
         var id = objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
 
-        mockMvc.perform(get("/api/v1/core/proveedores/{id}?tenantId={tid}", id, tenantId))
+        mockMvc.perform(get("/api/v1/core/proveedores/{id}", id).header("X-Tenant-Id", tenantId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Distribuidora ABC"));
     }
@@ -65,14 +65,14 @@ class FacturaIntegrationTest extends AbstractIntegrationTest {
         // Create product
         var prodBody = objectMapper.writeValueAsString(Map.of(
                 "tenantId", tenantId.toString(), "name", "Arroz", "sku", "ARR-INT-001"));
-        var prodResult = mockMvc.perform(post("/api/v1/core/productos")
+        var prodResult = mockMvc.perform(post("/api/v1/core/productos").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON).content(prodBody))
                 .andExpect(status().isOk()).andReturn();
         var productId = objectMapper.readTree(prodResult.getResponse().getContentAsString()).get("id").asText();
 
         // Create presentation
         var presBody = objectMapper.writeValueAsString(Map.of("name", "Bolsa de 1 Kg", "conversion", 2));
-        var presResult = mockMvc.perform(post("/api/v1/core/productos/{id}/presentaciones?tenantId={tid}", productId, tenantId)
+        var presResult = mockMvc.perform(post("/api/v1/core/productos/{id}/presentaciones", productId).header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON).content(presBody))
                 .andExpect(status().isOk()).andReturn();
         var presentacionId = objectMapper.readTree(presResult.getResponse().getContentAsString()).get("id").asText();
@@ -80,7 +80,7 @@ class FacturaIntegrationTest extends AbstractIntegrationTest {
         // Create provider
         var provBody = objectMapper.writeValueAsString(Map.of(
                 "tenantId", tenantId.toString(), "name", "Distribuidora XYZ"));
-        var provResult = mockMvc.perform(post("/api/v1/core/proveedores")
+        var provResult = mockMvc.perform(post("/api/v1/core/proveedores").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON).content(provBody))
                 .andExpect(status().isOk()).andReturn();
         var providerId = objectMapper.readTree(provResult.getResponse().getContentAsString()).get("id").asText();
@@ -101,7 +101,7 @@ class FacturaIntegrationTest extends AbstractIntegrationTest {
                 "descuentoGlobal", 0,
                 "items", List.of(item)));
 
-        mockMvc.perform(post("/api/v1/core/facturas")
+        mockMvc.perform(post("/api/v1/core/facturas").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(invoiceBody))
                 .andExpect(status().isOk())
@@ -122,23 +122,22 @@ class FacturaIntegrationTest extends AbstractIntegrationTest {
         var tenantId = UUID.randomUUID();
 
         // Create product
-        mockMvc.perform(post("/api/v1/core/productos")
+        mockMvc.perform(post("/api/v1/core/productos").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "tenantId", tenantId.toString(), "name", "Fideos", "sku", "FID-001"))))
                 .andExpect(status().isOk());
-        var productId = objectMapper.readTree(mockMvc.perform(get(
-                "/api/v1/core/productos?tenantId={tid}", tenantId)).andReturn()
+        var productId = objectMapper.readTree(mockMvc.perform(get("/api/v1/core/productos").header("X-Tenant-Id", tenantId)).andReturn()
                 .getResponse().getContentAsString()).get(0).get("id").asText();
 
         // Create presentation
         var presBody = objectMapper.writeValueAsString(Map.of("name", "Paquete", "conversion", 2));
-        var presResult = mockMvc.perform(post("/api/v1/core/productos/{id}/presentaciones?tenantId={tid}", productId, tenantId)
+        var presResult = mockMvc.perform(post("/api/v1/core/productos/{id}/presentaciones", productId).header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON).content(presBody))
                 .andExpect(status().isOk()).andReturn();
         var presentacionId = objectMapper.readTree(presResult.getResponse().getContentAsString()).get("id").asText();
 
-        var provResult = mockMvc.perform(post("/api/v1/core/proveedores")
+        var provResult = mockMvc.perform(post("/api/v1/core/proveedores").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "tenantId", tenantId.toString(), "name", "Mayorista SA"))))
@@ -156,18 +155,18 @@ class FacturaIntegrationTest extends AbstractIntegrationTest {
                         "cantidad", 2,
                         "precioUnitario", 10,
                         "descuento", 0))));
-        var invResult = mockMvc.perform(post("/api/v1/core/facturas")
+        var invResult = mockMvc.perform(post("/api/v1/core/facturas").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON).content(invoiceBody))
                 .andExpect(status().isOk()).andReturn();
         var invoiceId = objectMapper.readTree(invResult.getResponse().getContentAsString()).get("id").asText();
 
         // Pay
-        mockMvc.perform(post("/api/v1/core/facturas/{id}/pagar?tenantId={tid}", invoiceId, tenantId))
+        mockMvc.perform(post("/api/v1/core/facturas/{id}/pagar", invoiceId).header("X-Tenant-Id", tenantId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PAGADA"));
 
         // Verify persisted
-        mockMvc.perform(get("/api/v1/core/facturas/{id}?tenantId={tid}", invoiceId, tenantId))
+        mockMvc.perform(get("/api/v1/core/facturas/{id}", invoiceId).header("X-Tenant-Id", tenantId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PAGADA"));
     }
@@ -179,29 +178,28 @@ class FacturaIntegrationTest extends AbstractIntegrationTest {
         var tenantB = UUID.randomUUID();
 
         // Create product + presentation + provider + invoice for tenant A
-        mockMvc.perform(post("/api/v1/core/productos")
+        mockMvc.perform(post("/api/v1/core/productos").header("X-Tenant-Id", tenantA)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "tenantId", tenantA.toString(), "name", "Azúcar", "sku", "AZU-001"))))
                 .andExpect(status().isOk());
-        var productId = objectMapper.readTree(mockMvc.perform(get(
-                "/api/v1/core/productos?tenantId={tid}", tenantA)).andReturn()
+        var productId = objectMapper.readTree(mockMvc.perform(get("/api/v1/core/productos").header("X-Tenant-Id", tenantA)).andReturn()
                 .getResponse().getContentAsString()).get(0).get("id").asText();
 
         var presBody = objectMapper.writeValueAsString(Map.of("name", "Bolsa", "conversion", 2));
-        var presResult = mockMvc.perform(post("/api/v1/core/productos/{id}/presentaciones?tenantId={tid}", productId, tenantA)
+        var presResult = mockMvc.perform(post("/api/v1/core/productos/{id}/presentaciones", productId).header("X-Tenant-Id", tenantA)
                         .contentType(MediaType.APPLICATION_JSON).content(presBody))
                 .andExpect(status().isOk()).andReturn();
         var presentacionId = objectMapper.readTree(presResult.getResponse().getContentAsString()).get("id").asText();
 
-        var provResult = mockMvc.perform(post("/api/v1/core/proveedores")
+        var provResult = mockMvc.perform(post("/api/v1/core/proveedores").header("X-Tenant-Id", tenantA)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "tenantId", tenantA.toString(), "name", "Prov A"))))
                 .andExpect(status().isOk()).andReturn();
         var providerId = objectMapper.readTree(provResult.getResponse().getContentAsString()).get("id").asText();
 
-        mockMvc.perform(post("/api/v1/core/facturas")
+        mockMvc.perform(post("/api/v1/core/facturas").header("X-Tenant-Id", tenantA)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "tenantId", tenantA.toString(),
@@ -217,12 +215,12 @@ class FacturaIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isOk());
 
         // Tenant B sees no invoices
-        mockMvc.perform(get("/api/v1/core/facturas?tenantId={tid}", tenantB))
+        mockMvc.perform(get("/api/v1/core/facturas").header("X-Tenant-Id", tenantB))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
 
         // Tenant B sees no providers
-        mockMvc.perform(get("/api/v1/core/proveedores?tenantId={tid}", tenantB))
+        mockMvc.perform(get("/api/v1/core/proveedores").header("X-Tenant-Id", tenantB))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
     }
@@ -234,7 +232,7 @@ class FacturaIntegrationTest extends AbstractIntegrationTest {
         var tenantB = UUID.randomUUID();
 
         // Crear provider para tenant A
-        var provResult = mockMvc.perform(post("/api/v1/core/proveedores")
+        var provResult = mockMvc.perform(post("/api/v1/core/proveedores").header("X-Tenant-Id", tenantA)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "tenantId", tenantA.toString(), "name", "Prov IDOR"))))
@@ -242,20 +240,19 @@ class FacturaIntegrationTest extends AbstractIntegrationTest {
         var providerId = objectMapper.readTree(provResult.getResponse().getContentAsString()).get("id").asText();
 
         // Tenant B intenta leer provider de A → 404
-        mockMvc.perform(get("/api/v1/core/proveedores/{id}?tenantId={tid}", providerId, tenantB))
+        mockMvc.perform(get("/api/v1/core/proveedores/{id}", providerId).header("X-Tenant-Id", tenantB))
                 .andExpect(status().isNotFound());
 
         // Crear producto + presentacion + factura para tenant A
-        mockMvc.perform(post("/api/v1/core/productos")
+        mockMvc.perform(post("/api/v1/core/productos").header("X-Tenant-Id", tenantA)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "tenantId", tenantA.toString(), "name", "Prod IDOR", "sku", "IDOR-001"))))
                 .andExpect(status().isOk());
-        var productId = objectMapper.readTree(mockMvc.perform(get(
-                        "/api/v1/core/productos?tenantId={tid}", tenantA)).andReturn()
+        var productId = objectMapper.readTree(mockMvc.perform(get("/api/v1/core/productos").header("X-Tenant-Id", tenantA)).andReturn()
                 .getResponse().getContentAsString()).get(0).get("id").asText();
         var presBody = objectMapper.writeValueAsString(Map.of("name", "Unidad", "conversion", 2));
-        var presResult = mockMvc.perform(post("/api/v1/core/productos/{id}/presentaciones?tenantId={tid}", productId, tenantA)
+        var presResult = mockMvc.perform(post("/api/v1/core/productos/{id}/presentaciones", productId).header("X-Tenant-Id", tenantA)
                         .contentType(MediaType.APPLICATION_JSON).content(presBody))
                 .andExpect(status().isOk()).andReturn();
         var presentacionId = objectMapper.readTree(presResult.getResponse().getContentAsString()).get("id").asText();
@@ -270,19 +267,19 @@ class FacturaIntegrationTest extends AbstractIntegrationTest {
                         "cantidad", 1,
                         "precioUnitario", 10,
                         "descuento", 0))));
-        var invResult = mockMvc.perform(post("/api/v1/core/facturas")
+        var invResult = mockMvc.perform(post("/api/v1/core/facturas").header("X-Tenant-Id", tenantA)
                         .contentType(MediaType.APPLICATION_JSON).content(invoiceBody))
                 .andExpect(status().isOk()).andReturn();
         var invoiceId = objectMapper.readTree(invResult.getResponse().getContentAsString()).get("id").asText();
 
         // Tenant B intenta leer factura de A → 404
-        mockMvc.perform(get("/api/v1/core/facturas/{id}?tenantId={tid}", invoiceId, tenantB))
+        mockMvc.perform(get("/api/v1/core/facturas/{id}", invoiceId).header("X-Tenant-Id", tenantB))
                 .andExpect(status().isNotFound());
         // Tenant B intenta pagar factura de A → 404
-        mockMvc.perform(post("/api/v1/core/facturas/{id}/pagar?tenantId={tid}", invoiceId, tenantB))
+        mockMvc.perform(post("/api/v1/core/facturas/{id}/pagar", invoiceId).header("X-Tenant-Id", tenantB))
                 .andExpect(status().isNotFound());
         // Tenant B intenta borrar factura de A → 404 (no 403, evita enumeración)
-        mockMvc.perform(delete("/api/v1/core/facturas/{id}?tenantId={tid}", invoiceId, tenantB))
+        mockMvc.perform(delete("/api/v1/core/facturas/{id}", invoiceId).header("X-Tenant-Id", tenantB))
                 .andExpect(status().isNotFound());
     }
 
@@ -290,20 +287,19 @@ class FacturaIntegrationTest extends AbstractIntegrationTest {
     @DisplayName("Delete REGISTRADA succeeds (OWNER soft-delete)")
     void deleteRegistradaSucceeds() throws Exception {
         var tenantId = UUID.randomUUID();
-        mockMvc.perform(post("/api/v1/core/productos")
+        mockMvc.perform(post("/api/v1/core/productos").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "tenantId", tenantId.toString(), "name", "Borrable", "sku", "BOR-001"))))
                 .andExpect(status().isOk());
-        var productId = objectMapper.readTree(mockMvc.perform(get(
-                "/api/v1/core/productos?tenantId={tid}", tenantId)).andReturn()
+        var productId = objectMapper.readTree(mockMvc.perform(get("/api/v1/core/productos").header("X-Tenant-Id", tenantId)).andReturn()
                 .getResponse().getContentAsString()).get(0).get("id").asText();
         var presBody = objectMapper.writeValueAsString(Map.of("name", "Unidad", "conversion", 2));
-        var presResult = mockMvc.perform(post("/api/v1/core/productos/{id}/presentaciones?tenantId={tid}", productId, tenantId)
+        var presResult = mockMvc.perform(post("/api/v1/core/productos/{id}/presentaciones", productId).header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON).content(presBody))
                 .andExpect(status().isOk()).andReturn();
         var presentacionId = objectMapper.readTree(presResult.getResponse().getContentAsString()).get("id").asText();
-        var provResult = mockMvc.perform(post("/api/v1/core/proveedores")
+        var provResult = mockMvc.perform(post("/api/v1/core/proveedores").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "tenantId", tenantId.toString(), "name", "Prov Del"))))
@@ -320,15 +316,15 @@ class FacturaIntegrationTest extends AbstractIntegrationTest {
                         "cantidad", 1,
                         "precioUnitario", 10,
                         "descuento", 0))));
-        var invResult = mockMvc.perform(post("/api/v1/core/facturas")
+        var invResult = mockMvc.perform(post("/api/v1/core/facturas").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON).content(invoiceBody))
                 .andExpect(status().isOk()).andReturn();
         var invoiceId = objectMapper.readTree(invResult.getResponse().getContentAsString()).get("id").asText();
 
-        mockMvc.perform(delete("/api/v1/core/facturas/{id}?tenantId={tid}", invoiceId, tenantId))
+        mockMvc.perform(delete("/api/v1/core/facturas/{id}", invoiceId).header("X-Tenant-Id", tenantId))
                 .andExpect(status().isNoContent());
 
-        mockMvc.perform(get("/api/v1/core/facturas?tenantId={tid}", tenantId))
+        mockMvc.perform(get("/api/v1/core/facturas").header("X-Tenant-Id", tenantId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
     }
@@ -337,20 +333,19 @@ class FacturaIntegrationTest extends AbstractIntegrationTest {
     @DisplayName("Delete PAGADA succeeds (anular pagada) - ponytail: REGISTRADA|PAGADA via soft-delete")
     void deletePagadaSucceeds() throws Exception {
         var tenantId = UUID.randomUUID();
-        mockMvc.perform(post("/api/v1/core/productos")
+        mockMvc.perform(post("/api/v1/core/productos").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "tenantId", tenantId.toString(), "name", "PagadaDel", "sku", "PAG-DEL-001"))))
                 .andExpect(status().isOk());
-        var productId = objectMapper.readTree(mockMvc.perform(get(
-                "/api/v1/core/productos?tenantId={tid}", tenantId)).andReturn()
+        var productId = objectMapper.readTree(mockMvc.perform(get("/api/v1/core/productos").header("X-Tenant-Id", tenantId)).andReturn()
                 .getResponse().getContentAsString()).get(0).get("id").asText();
         var presBody = objectMapper.writeValueAsString(Map.of("name", "Unidad", "conversion", 2));
-        var presResult = mockMvc.perform(post("/api/v1/core/productos/{id}/presentaciones?tenantId={tid}", productId, tenantId)
+        var presResult = mockMvc.perform(post("/api/v1/core/productos/{id}/presentaciones", productId).header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON).content(presBody))
                 .andExpect(status().isOk()).andReturn();
         var presentacionId = objectMapper.readTree(presResult.getResponse().getContentAsString()).get("id").asText();
-        var provResult = mockMvc.perform(post("/api/v1/core/proveedores")
+        var provResult = mockMvc.perform(post("/api/v1/core/proveedores").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "tenantId", tenantId.toString(), "name", "Prov Pagada"))))
@@ -367,19 +362,19 @@ class FacturaIntegrationTest extends AbstractIntegrationTest {
                         "cantidad", 2,
                         "precioUnitario", 5,
                         "descuento", 0))));
-        var invResult = mockMvc.perform(post("/api/v1/core/facturas")
+        var invResult = mockMvc.perform(post("/api/v1/core/facturas").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON).content(invoiceBody))
                 .andExpect(status().isOk()).andReturn();
         var invoiceId = objectMapper.readTree(invResult.getResponse().getContentAsString()).get("id").asText();
 
-        mockMvc.perform(post("/api/v1/core/facturas/{id}/pagar?tenantId={tid}", invoiceId, tenantId))
+        mockMvc.perform(post("/api/v1/core/facturas/{id}/pagar", invoiceId).header("X-Tenant-Id", tenantId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PAGADA"));
 
-        mockMvc.perform(delete("/api/v1/core/facturas/{id}?tenantId={tid}", invoiceId, tenantId))
+        mockMvc.perform(delete("/api/v1/core/facturas/{id}", invoiceId).header("X-Tenant-Id", tenantId))
                 .andExpect(status().isNoContent());
 
-        mockMvc.perform(get("/api/v1/core/facturas?tenantId={tid}", tenantId))
+        mockMvc.perform(get("/api/v1/core/facturas").header("X-Tenant-Id", tenantId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
     }
@@ -389,20 +384,19 @@ class FacturaIntegrationTest extends AbstractIntegrationTest {
     void deleteForbiddenForNonOwner() throws Exception {
         var tenantId = UUID.randomUUID();
         // create invoice as OWNER first
-        mockMvc.perform(post("/api/v1/core/productos")
+        mockMvc.perform(post("/api/v1/core/productos").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "tenantId", tenantId.toString(), "name", "Prod RBAC", "sku", "RBAC-001"))))
                 .andExpect(status().isOk());
-        var productId = objectMapper.readTree(mockMvc.perform(get(
-                "/api/v1/core/productos?tenantId={tid}", tenantId)).andReturn()
+        var productId = objectMapper.readTree(mockMvc.perform(get("/api/v1/core/productos").header("X-Tenant-Id", tenantId)).andReturn()
                 .getResponse().getContentAsString()).get(0).get("id").asText();
         var presBody = objectMapper.writeValueAsString(Map.of("name", "Unidad", "conversion", 2));
-        var presResult = mockMvc.perform(post("/api/v1/core/productos/{id}/presentaciones?tenantId={tid}", productId, tenantId)
+        var presResult = mockMvc.perform(post("/api/v1/core/productos/{id}/presentaciones", productId).header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON).content(presBody))
                 .andExpect(status().isOk()).andReturn();
         var presentacionId = objectMapper.readTree(presResult.getResponse().getContentAsString()).get("id").asText();
-        var provResult = mockMvc.perform(post("/api/v1/core/proveedores")
+        var provResult = mockMvc.perform(post("/api/v1/core/proveedores").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "tenantId", tenantId.toString(), "name", "Prov RBAC"))))
@@ -419,13 +413,13 @@ class FacturaIntegrationTest extends AbstractIntegrationTest {
                         "cantidad", 1,
                         "precioUnitario", 10,
                         "descuento", 0))));
-        var invResult = mockMvc.perform(post("/api/v1/core/facturas")
+        var invResult = mockMvc.perform(post("/api/v1/core/facturas").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON).content(invoiceBody))
                 .andExpect(status().isOk()).andReturn();
         var invoiceId = objectMapper.readTree(invResult.getResponse().getContentAsString()).get("id").asText();
 
         // try delete as non-OWNER -> 403
-        mockMvc.perform(delete("/api/v1/core/facturas/{id}?tenantId={tid}", invoiceId, tenantId)
+        mockMvc.perform(delete("/api/v1/core/facturas/{id}", invoiceId).header("X-Tenant-Id", tenantId)
                         .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user("other").roles("ADMIN")))
                 .andExpect(status().isForbidden());
     }
@@ -435,7 +429,7 @@ class FacturaIntegrationTest extends AbstractIntegrationTest {
     void createGastoOperativoSinItems() throws Exception {
         var tenantId = UUID.randomUUID();
 
-        var provResult = mockMvc.perform(post("/api/v1/core/proveedores")
+        var provResult = mockMvc.perform(post("/api/v1/core/proveedores").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "tenantId", tenantId.toString(), "name", "Servicios Generales"))))
@@ -450,7 +444,7 @@ class FacturaIntegrationTest extends AbstractIntegrationTest {
                 "metodoPago", "TRANSFERENCIA",
                 "total", 250.50));
 
-        mockMvc.perform(post("/api/v1/core/facturas")
+        mockMvc.perform(post("/api/v1/core/facturas").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(gastoBody))
                 .andExpect(status().isOk())

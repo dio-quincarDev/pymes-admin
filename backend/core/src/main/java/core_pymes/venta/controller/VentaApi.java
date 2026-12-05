@@ -19,25 +19,25 @@ public interface VentaApi {
 
     @Operation(summary = "List all daily sales for a tenant")
     @GetMapping
-    ResponseEntity<List<VentaResponse>> findAll(@RequestParam UUID tenantId);
+    ResponseEntity<List<VentaResponse>> findAll(@RequestHeader("X-Tenant-Id") UUID tenantId);
 
     @Operation(summary = "Get a daily sale by ID")
     @GetMapping("/{id}")
-    ResponseEntity<VentaResponse> findById(@PathVariable UUID id, @RequestParam UUID tenantId);
+    ResponseEntity<VentaResponse> findById(@PathVariable UUID id, @RequestHeader("X-Tenant-Id") UUID tenantId);
 
     @Operation(summary = "Create a daily sale")
     @PostMapping
     @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
-    ResponseEntity<VentaResponse> create(@Valid @RequestBody VentaRequest request);
+    ResponseEntity<VentaResponse> create(@RequestHeader("X-Tenant-Id") UUID tenantId, @Valid @RequestBody VentaRequest request);
 
     @Operation(summary = "Update a daily sale")
     @PutMapping("/{id}")
     @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
-    ResponseEntity<VentaResponse> update(@PathVariable UUID id, @RequestParam UUID tenantId,
+    ResponseEntity<VentaResponse> update(@PathVariable UUID id, @RequestHeader("X-Tenant-Id") UUID tenantId,
                                           @Valid @RequestBody VentaRequest request);
 
     @Operation(summary = "Delete a daily sale")
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
-    ResponseEntity<Void> delete(@PathVariable UUID id, @RequestParam UUID tenantId);
+    ResponseEntity<Void> delete(@PathVariable UUID id, @RequestHeader("X-Tenant-Id") UUID tenantId);
 }

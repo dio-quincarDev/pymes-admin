@@ -386,7 +386,7 @@ class AuthApiIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        @DisplayName("Refresh tras shutdown del tenant → 403 FORBIDDEN (DS-005)")
+        @DisplayName("Refresh tras shutdown del tenant → 401 UNAUTHORIZED (refresh revocado, DS-005)")
         void refreshAfterTenantShutdownIsRejected() throws Exception {
             // Arrange: registrar y verificar → tokens de OWNER con su tenant
             mockMvc.perform(post(TestApiPaths.AUTH_REGISTER)
@@ -420,7 +420,8 @@ class AuthApiIntegrationTest extends AbstractIntegrationTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(
                                     new TokenRefreshRequest(tokens.refreshToken()))))
-                    .andExpect(status().isForbidden());
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.codigo").value(CodigoError.TOKEN_INVALID.getCodigo()));
         }
 
         @Test

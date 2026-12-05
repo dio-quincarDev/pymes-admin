@@ -16,12 +16,12 @@ public interface AnalyticsApi {
 
     @Operation(summary = "Get analytics for a tenant and period")
     @GetMapping
-    ResponseEntity<AnalyticsResponse> consultar(@RequestParam UUID tenantId,
+    ResponseEntity<AnalyticsResponse> consultar(@RequestHeader("X-Tenant-Id") UUID tenantId,
                                                 @RequestParam(required = false) String periodo);
 
     @Operation(summary = "Recalculate analytics for a period")
     @PostMapping("/recalcular")
     @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
-    ResponseEntity<AnalyticsResponse> recalcular(@RequestParam UUID tenantId,
+    ResponseEntity<AnalyticsResponse> recalcular(@RequestHeader("X-Tenant-Id") UUID tenantId,
                                                  @RequestParam String periodo);
 }

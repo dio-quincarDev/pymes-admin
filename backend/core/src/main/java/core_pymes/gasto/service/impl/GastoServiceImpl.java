@@ -41,7 +41,7 @@ public class GastoServiceImpl implements GastoService {
 
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = "gastos", key = "#id")
+    @Cacheable(cacheNames = "gastos", key = "#tenantId + ':' + #id")
     public GastoResponse findById(UUID id, UUID tenantId) {
         return toResponse(getGasto(id, tenantId));
     }
@@ -49,9 +49,9 @@ public class GastoServiceImpl implements GastoService {
     @Override
     @Transactional
     @CacheEvict(cacheNames = "gastos", allEntries = true)
-    public GastoResponse create(GastoRequest request) {
+    public GastoResponse create(UUID tenantId, GastoRequest request) {
         var gasto = GastoOperativo.builder()
-                .tenantId(request.tenantId())
+                .tenantId(tenantId)
                 .category(CategoriaGasto.valueOf(request.categoria()))
                 .description(request.descripcion())
                 .amount(request.monto())

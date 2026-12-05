@@ -74,34 +74,37 @@ public class AuthenticationFilter extends AbstractGatewayFilterFactory<Authentic
                             return onError(exchange, "Token is revoked", HttpStatus.UNAUTHORIZED);
                         }
 
-                        ServerHttpRequest.Builder builder = exchange.getRequest().mutate();
-                        // set (not add): sobrescribe cualquier header spoofeado por el cliente
-                        addIfNotNull(builder, "X-User-Id", claims.get("userId", String.class));
-                        addIfNotNull(builder, "X-User-Email", claims.getSubject());
-                        addIfNotNull(builder, "X-Tenant-Id", claims.get("tenantId", String.class));
-                        addIfNotNull(builder, "X-User-Role", claims.get("role", String.class));
-                        addIfNotNull(builder, "X-User-Plan", claims.get("plan", String.class));
-
-                        return chain.filter(exchange.mutate().request(builder.build()).build());
+                        ServerHttpRequest mutated = withIdentityHeaders(request, claims);
+                        return chain.filter(exchange.mutate().request(mutated).build());
                     })
                     // Fail-open: si Redis no está disponible, permitir el request
                     .onErrorResume(e -> {
                         log.warn("Redis no disponible para verificar blacklist en gateway, permitiendo request: {}", e.getMessage());
-                        ServerHttpRequest.Builder builder = exchange.getRequest().mutate();
-                        addIfNotNull(builder, "X-User-Id", claims.get("userId", String.class));
-                        addIfNotNull(builder, "X-User-Email", claims.getSubject());
-                        addIfNotNull(builder, "X-Tenant-Id", claims.get("tenantId", String.class));
-                        addIfNotNull(builder, "X-User-Role", claims.get("role", String.class));
-                        addIfNotNull(builder, "X-User-Plan", claims.get("plan", String.class));
-                        return chain.filter(exchange.mutate().request(builder.build()).build());
+                        ServerHttpRequest mutated = withIdentityHeaders(request, claims);
+                        return chain.filter(exchange.mutate().request(mutated).build());
                     });
         };
     }
 
-    private static void addIfNotNull(ServerHttpRequest.Builder builder, String name, String value) {
-        if (value != null) {
-            // set() reemplaza cualquier valor previo enviado por el cliente (anti header-spoofing)
-            builder.headers(h -> h.set(name, value));
+    // Borra siempre los headers de identidad entrantes antes de inyectar los del JWT:
+    // si el claim no existe, el header del cliente no debe sobrevivir.
+    private static ServerHttpRequest withIdentityHeaders(ServerHttpRequest request, Claims claims) {
+        return request.mutate()
+                .headers(h -> {
+                    setOrRemove(h, "X-User-Id", claims.get("userId", String.class));
+                    setOrRemove(h, "X-User-Email", claims.getSubject());
+                    setOrRemove(h, "X-Tenant-Id", claims.get("tenantId", String.class));
+                    setOrRemove(h, "X-User-Role", claims.get("role", String.class));
+                    setOrRemove(h, "X-User-Plan", claims.get("plan", String.class));
+                })
+                .build();
+    }
+
+    private static void setOrRemove(HttpHeaders headers, String name, String value) {
+        if (value == null) {
+            headers.remove(name);
+        } else {
+            headers.set(name, value);
         }
     }
 

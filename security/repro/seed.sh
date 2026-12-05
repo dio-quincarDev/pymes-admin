@@ -13,6 +13,10 @@ if [ -f .security-env ]; then
 fi
 LAB_PASS="${AUDIT_PASSWORD:-${LAB_PASS:-$(openssl rand -hex 16)}}"
 
+# El rate limit residual de corridas previas romperia el register/login de la siembra.
+docker compose exec -T redis sh -c \
+  "redis-cli --scan --pattern 'rate_limit:*' | xargs -r redis-cli DEL" >/dev/null
+
 seed_one() {
   local email=$1 company=$2 slug=$3
 
