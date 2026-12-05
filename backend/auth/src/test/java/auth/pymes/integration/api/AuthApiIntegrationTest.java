@@ -35,6 +35,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -383,6 +384,44 @@ class AuthApiIntegrationTest extends AbstractIntegrationTest {
                             .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.codigo").value(CodigoError.TOKEN_EXPIRED.getCodigo()));
+        }
+
+        @Test
+        @DisplayName("Refresh tras shutdown del tenant → 403 FORBIDDEN (DS-005)")
+        void refreshAfterTenantShutdownIsRejected() throws Exception {
+            // Arrange: registrar y verificar → tokens de OWNER con su tenant
+            mockMvc.perform(post(TestApiPaths.AUTH_REGISTER)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(validRegisterRequest)))
+                    .andExpect(status().isOk());
+
+            String verificationToken = (String) redisTemplate.opsForValue()
+                    .get("temp-register:email:" + uniqueEmail);
+
+            MvcResult verifyResult = mockMvc.perform(post(TestApiPaths.AUTH_VERIFY_EMAIL)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(
+                                    new VerifyEmailRequest(verificationToken, uniqueEmail))))
+                    .andExpect(status().isOk())
+                    .andReturn();
+
+            AuthResponse tokens = objectMapper.readValue(
+                    verifyResult.getResponse().getContentAsString(),
+                    new TypeReference<ApiResponse<AuthResponse>>() {}).data();
+            UUID tenantId = jdbcTemplate.queryForObject(
+                    "SELECT id FROM tenants WHERE slug = ?", UUID.class, uniqueSlug);
+
+            // Act: el OWNER apaga su empresa
+            mockMvc.perform(delete(TestApiPaths.TENANTS + "/" + tenantId)
+                            .header("Authorization", "Bearer " + tokens.accessToken()))
+                    .andExpect(status().isOk());
+
+            // Assert: el refresh token emitido antes del shutdown ya no renueva sesión
+            mockMvc.perform(post(TestApiPaths.AUTH_REFRESH)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(
+                                    new TokenRefreshRequest(tokens.refreshToken()))))
+                    .andExpect(status().isForbidden());
         }
 
         @Test
