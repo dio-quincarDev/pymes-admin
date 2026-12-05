@@ -4,6 +4,7 @@ import auth.pymes.common.models.entities.UserEntity;
 import auth.pymes.common.models.entities.UserTenant;
 import auth.pymes.common.models.enums.RoleName;
 import auth.pymes.common.models.mappers.UserMapper;
+import auth.pymes.repositories.RefreshTokenRepository;
 import auth.pymes.repositories.TenantRepository;
 import auth.pymes.repositories.UserEntityRepository;
 import auth.pymes.repositories.UserTenantRepository;
@@ -30,6 +31,7 @@ public class MemberServiceImplNewLogicTest {
     @Mock private UserEntityRepository userRepository;
     @Mock private TenantRepository tenantRepository;
     @Mock private UserTenantRepository userTenantRepository;
+    @Mock private RefreshTokenRepository refreshTokenRepository;
     @Mock private UserMapper userMapper;
     @Mock private AuditService auditService;
     @InjectMocks private MemberServiceImpl memberService;

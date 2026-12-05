@@ -42,7 +42,7 @@ class SalePaymentsIntegrationTest extends AbstractIntegrationTest {
                         Map.of("metodo", "EFECTIVO", "monto", "100.00"),
                         Map.of("metodo", "YAPPY", "monto", "50.00")));
 
-        var result = mockMvc.perform(post("/api/v1/core/ventas")
+        var result = mockMvc.perform(post("/api/v1/core/ventas").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(body)))
                 .andExpect(status().isOk())
@@ -52,7 +52,7 @@ class SalePaymentsIntegrationTest extends AbstractIntegrationTest {
 
         var id = objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
 
-        mockMvc.perform(get("/api/v1/core/ventas").param("tenantId", tenantId.toString()))
+        mockMvc.perform(get("/api/v1/core/ventas").header("X-Tenant-Id", tenantId.toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].desglose.length()").value(2));
     }
@@ -67,7 +67,7 @@ class SalePaymentsIntegrationTest extends AbstractIntegrationTest {
                 "montoBruto", "75.50",
                 "descripcion", "venta vieja");
 
-        mockMvc.perform(post("/api/v1/core/ventas")
+        mockMvc.perform(post("/api/v1/core/ventas").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(body)))
                 .andExpect(status().isOk())
@@ -83,7 +83,7 @@ class SalePaymentsIntegrationTest extends AbstractIntegrationTest {
                 "fecha", "2026-06-03",
                 "desglose", List.of(Map.of("metodo", "BITCOIN", "monto", "10.00")));
 
-        mockMvc.perform(post("/api/v1/core/ventas")
+        mockMvc.perform(post("/api/v1/core/ventas").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(body)))
                 .andExpect(status().is4xxClientError());
@@ -97,7 +97,7 @@ class SalePaymentsIntegrationTest extends AbstractIntegrationTest {
                 "tenantId", tenantId.toString(),
                 "fecha", "2026-06-04");
 
-        mockMvc.perform(post("/api/v1/core/ventas")
+        mockMvc.perform(post("/api/v1/core/ventas").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(body)))
                 .andExpect(status().is4xxClientError());
@@ -129,7 +129,7 @@ class SalePaymentsIntegrationTest extends AbstractIntegrationTest {
                         Map.of("metodo", "CHEQUE", "monto", "10.00"),
                         Map.of("metodo", "CREDITO", "monto", "20.00")));
 
-        mockMvc.perform(post("/api/v1/core/ventas")
+        mockMvc.perform(post("/api/v1/core/ventas").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(body)))
                 .andExpect(status().isOk())

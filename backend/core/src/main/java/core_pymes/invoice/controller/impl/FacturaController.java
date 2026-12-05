@@ -29,8 +29,8 @@ public class FacturaController implements FacturaApi {
     }
 
     @Override
-    public ResponseEntity<FacturaResponse> create(@Valid FacturaRequest request) {
-        return ResponseEntity.ok(facturaService.createFactura(request));
+    public ResponseEntity<FacturaResponse> create(UUID tenantId, FacturaRequest request) {
+        return ResponseEntity.ok(facturaService.createFactura(tenantId, request));
     }
 
     @Override

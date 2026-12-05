@@ -17,12 +17,17 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.UUID;
+
 @AutoConfigureMockMvc
 @DisplayName("Controller: Reporte mensual - edge cases")
 class MonthlyReportControllerTest extends AbstractIntegrationTest {
 
     @Autowired
     MockMvc mockMvc;
+
+    static final UUID TENANT_ID = UUID.randomUUID();
+    static final String TENANT = TENANT_ID.toString();
 
     @MockBean
     core_pymes.report.config.MonthlyReportScheduler scheduler;
@@ -41,6 +46,7 @@ class MonthlyReportControllerTest extends AbstractIntegrationTest {
     void rolUsuario() throws Exception {
         mockMvc.perform(post("/api/v1/core/reportes/monthly")
                         .header("X-User-Role", "USER")
+                        .header("X-Tenant-Id", TENANT)
                         .param("period", "2026-06"))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(scheduler);
@@ -51,9 +57,10 @@ class MonthlyReportControllerTest extends AbstractIntegrationTest {
     void rolOwner() throws Exception {
         mockMvc.perform(post("/api/v1/core/reportes/monthly")
                         .header("X-User-Role", "OWNER")
+                        .header("X-Tenant-Id", TENANT)
                         .param("period", "2026-06"))
                 .andExpect(status().isOk());
-        verify(scheduler).runPeriod(eq("2026-06"), eq(true));
+        verify(scheduler).runTenant(eq(TENANT_ID), eq("2026-06"), eq(true));
     }
 
     @Test
@@ -61,61 +68,66 @@ class MonthlyReportControllerTest extends AbstractIntegrationTest {
     void rolAdmin() throws Exception {
         mockMvc.perform(post("/api/v1/core/reportes/monthly")
                         .header("X-User-Role", "ADMIN")
+                        .header("X-Tenant-Id", TENANT)
                         .param("period", "2026-06"))
                 .andExpect(status().isOk());
-        verify(scheduler).runPeriod(eq("2026-06"), eq(true));
+        verify(scheduler).runTenant(eq(TENANT_ID), eq("2026-06"), eq(true));
     }
 
     @Test
     @DisplayName("Period vacío → 400")
     void periodVacio() throws Exception {
         doThrow(new InvalidInputException("Invalid period, expected YYYY-MM: "))
-                .when(scheduler).runPeriod(eq(""), anyBoolean());
+                .when(scheduler).runTenant(eq(TENANT_ID), eq(""), anyBoolean());
 
         mockMvc.perform(post("/api/v1/core/reportes/monthly")
                         .header("X-User-Role", "OWNER")
+                        .header("X-Tenant-Id", TENANT)
                         .param("period", ""))
                 .andExpect(status().isBadRequest());
-        verify(scheduler).runPeriod(eq(""), anyBoolean());
+        verify(scheduler).runTenant(eq(TENANT_ID), eq(""), anyBoolean());
     }
 
     @Test
     @DisplayName("Period formato inválido → 400")
     void periodFormatoInvalido() throws Exception {
         doThrow(new InvalidInputException("Invalid period, expected YYYY-MM: no-es-mes"))
-                .when(scheduler).runPeriod(eq("no-es-mes"), anyBoolean());
+                .when(scheduler).runTenant(eq(TENANT_ID), eq("no-es-mes"), anyBoolean());
 
         mockMvc.perform(post("/api/v1/core/reportes/monthly")
                         .header("X-User-Role", "OWNER")
+                        .header("X-Tenant-Id", TENANT)
                         .param("period", "no-es-mes"))
                 .andExpect(status().isBadRequest());
-        verify(scheduler).runPeriod(eq("no-es-mes"), anyBoolean());
+        verify(scheduler).runTenant(eq(TENANT_ID), eq("no-es-mes"), anyBoolean());
     }
 
     @Test
     @DisplayName("Period mes inválido (13) → 400")
     void periodMesInvalido() throws Exception {
         doThrow(new InvalidInputException("Invalid period, expected YYYY-MM: 2026-13"))
-                .when(scheduler).runPeriod(eq("2026-13"), anyBoolean());
+                .when(scheduler).runTenant(eq(TENANT_ID), eq("2026-13"), anyBoolean());
 
         mockMvc.perform(post("/api/v1/core/reportes/monthly")
                         .header("X-User-Role", "OWNER")
+                        .header("X-Tenant-Id", TENANT)
                         .param("period", "2026-13"))
                 .andExpect(status().isBadRequest());
-        verify(scheduler).runPeriod(eq("2026-13"), anyBoolean());
+        verify(scheduler).runTenant(eq(TENANT_ID), eq("2026-13"), anyBoolean());
     }
 
     @Test
     @DisplayName("Period año inválido → 400")
     void periodAnoInvalido() throws Exception {
         doThrow(new InvalidInputException("Invalid period, expected YYYY-MM: abc-06"))
-                .when(scheduler).runPeriod(eq("abc-06"), anyBoolean());
+                .when(scheduler).runTenant(eq(TENANT_ID), eq("abc-06"), anyBoolean());
 
         mockMvc.perform(post("/api/v1/core/reportes/monthly")
                         .header("X-User-Role", "OWNER")
+                        .header("X-Tenant-Id", TENANT)
                         .param("period", "abc-06"))
                 .andExpect(status().isBadRequest());
-        verify(scheduler).runPeriod(eq("abc-06"), anyBoolean());
+        verify(scheduler).runTenant(eq(TENANT_ID), eq("abc-06"), anyBoolean());
     }
 
     @Test
@@ -123,9 +135,10 @@ class MonthlyReportControllerTest extends AbstractIntegrationTest {
     void dryRunDefaultTrue() throws Exception {
         mockMvc.perform(post("/api/v1/core/reportes/monthly")
                         .header("X-User-Role", "OWNER")
+                        .header("X-Tenant-Id", TENANT)
                         .param("period", "2026-06"))
                 .andExpect(status().isOk());
-        verify(scheduler).runPeriod(eq("2026-06"), eq(true));
+        verify(scheduler).runTenant(eq(TENANT_ID), eq("2026-06"), eq(true));
     }
 
     @Test
@@ -133,10 +146,11 @@ class MonthlyReportControllerTest extends AbstractIntegrationTest {
     void dryRunFalse() throws Exception {
         mockMvc.perform(post("/api/v1/core/reportes/monthly")
                         .header("X-User-Role", "OWNER")
+                        .header("X-Tenant-Id", TENANT)
                         .param("period", "2026-06")
                         .param("dryRun", "false"))
                 .andExpect(status().isOk());
-        verify(scheduler).runPeriod(eq("2026-06"), eq(false));
+        verify(scheduler).runTenant(eq(TENANT_ID), eq("2026-06"), eq(false));
     }
 
     @Test
@@ -144,14 +158,16 @@ class MonthlyReportControllerTest extends AbstractIntegrationTest {
     void llamadasRepetidas() throws Exception {
         mockMvc.perform(post("/api/v1/core/reportes/monthly")
                         .header("X-User-Role", "OWNER")
+                        .header("X-Tenant-Id", TENANT)
                         .param("period", "2026-06"))
                 .andExpect(status().isOk());
 
         mockMvc.perform(post("/api/v1/core/reportes/monthly")
                         .header("X-User-Role", "OWNER")
+                        .header("X-Tenant-Id", TENANT)
                         .param("period", "2026-06"))
                 .andExpect(status().isOk());
 
-        verify(scheduler, org.mockito.Mockito.times(2)).runPeriod(eq("2026-06"), eq(true));
+        verify(scheduler, org.mockito.Mockito.times(2)).runTenant(eq(TENANT_ID), eq("2026-06"), eq(true));
     }
 }

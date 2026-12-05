@@ -28,8 +28,8 @@ public class GastoController implements GastoApi {
     }
 
     @Override
-    public ResponseEntity<GastoResponse> create(GastoRequest request) {
-        return ResponseEntity.ok(gastoService.create(request));
+    public ResponseEntity<GastoResponse> create(UUID tenantId, GastoRequest request) {
+        return ResponseEntity.ok(gastoService.create(tenantId, request));
     }
 
     @Override

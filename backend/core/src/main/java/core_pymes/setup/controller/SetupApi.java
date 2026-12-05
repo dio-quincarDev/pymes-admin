@@ -17,14 +17,14 @@ import java.util.UUID;
 public interface SetupApi {
 
     @Operation(summary = "Get or initialize tenant setup")
-    @GetMapping("/{tenantId}")
-    ResponseEntity<SetupResponse> getOrInitialize(@PathVariable UUID tenantId);
+    @GetMapping
+    ResponseEntity<SetupResponse> getOrInitialize(@RequestHeader("X-Tenant-Id") UUID tenantId);
 
     @Operation(summary = "Complete tenant onboarding with industry")
-    @PostMapping("/{tenantId}/onboarding")
+    @PostMapping("/onboarding")
     @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
     ResponseEntity<SetupResponse> completeOnboarding(
-            @PathVariable UUID tenantId,
+            @RequestHeader("X-Tenant-Id") UUID tenantId,
             @RequestBody Map<String, String> body);
 
     @Operation(summary = "Preview categories/units/locations for an industry (read-only)")
@@ -32,6 +32,6 @@ public interface SetupApi {
     ResponseEntity<SetupResponse> preview(@PathVariable String industry);
 
     @Operation(summary = "Get category tree for a tenant (lightweight, no units/products)")
-    @GetMapping("/{tenantId}/categories")
-    ResponseEntity<List<SetupResponse.ItemDTO>> getCategories(@PathVariable UUID tenantId);
+    @GetMapping("/categories")
+    ResponseEntity<List<SetupResponse.ItemDTO>> getCategories(@RequestHeader("X-Tenant-Id") UUID tenantId);
 }

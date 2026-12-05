@@ -18,6 +18,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.stream.Collectors;
 
@@ -31,6 +32,13 @@ public class GlobalExceptionHandler {
         log.warn("ResourceNotFound en {}: {}", request.getRequestURI(), ex.getMessage());
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(new ErrorResponse(ex.getCodigo().getCodigo(), ex.getMessage(), request.getRequestURI(), HttpStatus.NOT_FOUND.value()));
+    }
+
+    // Sin esto, una ruta inexistente la captura el handler genérico y responde 500.
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ErrorResponse> handleNoResourceFound(NoResourceFoundException ex, HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(new ErrorResponse("RES404", "Resource not found", request.getRequestURI(), HttpStatus.NOT_FOUND.value()));
     }
 
     @ExceptionHandler(InvalidInputException.class)

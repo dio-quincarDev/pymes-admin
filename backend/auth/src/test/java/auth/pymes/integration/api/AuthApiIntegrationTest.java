@@ -23,11 +23,10 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.*;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -35,6 +34,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -60,7 +60,7 @@ class AuthApiIntegrationTest extends AbstractIntegrationTest {
     @BeforeEach
     void setUp() {
         // Limpiar rate limit keys para evitar 429 en tests
-        java.util.Set<String> rateLimitKeys = redisTemplate.keys("rate_limit:*");
+        Set<String> rateLimitKeys = redisTemplate.keys("rate_limit:*");
         if (rateLimitKeys != null) redisTemplate.delete(rateLimitKeys);
 
         uniqueEmail = "test-" + System.currentTimeMillis() + "@example.com";
@@ -80,8 +80,8 @@ class AuthApiIntegrationTest extends AbstractIntegrationTest {
 
     private String hashToken(String token) {
         try {
-            byte[] hash = java.security.MessageDigest.getInstance("SHA-256")
-                    .digest(token.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            byte[] hash = MessageDigest.getInstance("SHA-256")
+                    .digest(token.getBytes(StandardCharsets.UTF_8));
             StringBuilder hex = new StringBuilder();
             for (byte b : hash) {
                 String h = Integer.toHexString(0xff & b);
@@ -89,7 +89,7 @@ class AuthApiIntegrationTest extends AbstractIntegrationTest {
                 hex.append(h);
             }
             return hex.toString();
-        } catch (java.security.NoSuchAlgorithmException e) {
+        } catch (NoSuchAlgorithmException e) {
             throw new RuntimeException(e);
         }
     }
@@ -102,8 +102,8 @@ class AuthApiIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn();
         String json = result.getResponse().getContentAsString();
-        auth.pymes.common.models.dto.response.ApiResponse<AuthResponse> apiResponse = objectMapper.readValue(
-                json, new TypeReference<auth.pymes.common.models.dto.response.ApiResponse<AuthResponse>>() {});
+        ApiResponse<AuthResponse> apiResponse = objectMapper.readValue(
+                json, new TypeReference<ApiResponse<AuthResponse>>() {});
         return apiResponse.data();
     }
 
@@ -383,6 +383,45 @@ class AuthApiIntegrationTest extends AbstractIntegrationTest {
                             .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.codigo").value(CodigoError.TOKEN_EXPIRED.getCodigo()));
+        }
+
+        @Test
+        @DisplayName("Refresh tras shutdown del tenant → 401 UNAUTHORIZED (refresh revocado, DS-005)")
+        void refreshAfterTenantShutdownIsRejected() throws Exception {
+            // Arrange: registrar y verificar → tokens de OWNER con su tenant
+            mockMvc.perform(post(TestApiPaths.AUTH_REGISTER)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(validRegisterRequest)))
+                    .andExpect(status().isOk());
+
+            String verificationToken = (String) redisTemplate.opsForValue()
+                    .get("temp-register:email:" + uniqueEmail);
+
+            MvcResult verifyResult = mockMvc.perform(post(TestApiPaths.AUTH_VERIFY_EMAIL)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(
+                                    new VerifyEmailRequest(verificationToken, uniqueEmail))))
+                    .andExpect(status().isOk())
+                    .andReturn();
+
+            AuthResponse tokens = objectMapper.readValue(
+                    verifyResult.getResponse().getContentAsString(),
+                    new TypeReference<ApiResponse<AuthResponse>>() {}).data();
+            UUID tenantId = jdbcTemplate.queryForObject(
+                    "SELECT id FROM tenants WHERE slug = ?", UUID.class, uniqueSlug);
+
+            // Act: el OWNER apaga su empresa
+            mockMvc.perform(delete(TestApiPaths.TENANTS + "/" + tenantId)
+                            .header("Authorization", "Bearer " + tokens.accessToken()))
+                    .andExpect(status().isOk());
+
+            // Assert: el refresh token emitido antes del shutdown ya no renueva sesión
+            mockMvc.perform(post(TestApiPaths.AUTH_REFRESH)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(
+                                    new TokenRefreshRequest(tokens.refreshToken()))))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.codigo").value(CodigoError.TOKEN_INVALID.getCodigo()));
         }
 
         @Test

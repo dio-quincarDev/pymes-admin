@@ -16,6 +16,7 @@ import org.springframework.stereotype.Component;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
+import java.util.UUID;
 
 @Component
 @RequiredArgsConstructor
@@ -36,15 +37,29 @@ public class MonthlyReportScheduler {
     }
 
     public void runPeriod(String periodo, boolean dryRun) {
-        YearMonth ym;
-        try {
-            ym = YearMonth.parse(periodo);
-        } catch (DateTimeParseException e) {
-            throw new InvalidInputException("Invalid period, expected YYYY-MM: " + periodo);
-        }
+        YearMonth ym = parsePeriod(periodo);
         log.info("Monthly report run periodo={} dryRun={}", ym, dryRun);
         for (ReportOwner owner : repository.findOwners()) {
             sendToOwner(owner, ym.toString(), dryRun);
+        }
+    }
+
+    // El disparador HTTP solo genera el reporte de la empresa autenticada.
+    // El barrido global queda reservado al cron interno.
+    public void runTenant(UUID tenantId, String periodo, boolean dryRun) {
+        YearMonth ym = parsePeriod(periodo);
+        log.info("Monthly report run tenant={} periodo={} dryRun={}", tenantId, ym, dryRun);
+        repository.findOwners().stream()
+                .filter(owner -> owner.tenantId().equals(tenantId))
+                .findFirst()
+                .ifPresent(owner -> sendToOwner(owner, ym.toString(), dryRun));
+    }
+
+    private static YearMonth parsePeriod(String periodo) {
+        try {
+            return YearMonth.parse(periodo);
+        } catch (DateTimeParseException e) {
+            throw new InvalidInputException("Invalid period, expected YYYY-MM: " + periodo);
         }
     }
 

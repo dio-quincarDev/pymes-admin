@@ -12,6 +12,7 @@ import auth.pymes.common.models.enums.PlanName;
 import auth.pymes.common.models.enums.RoleName;
 import auth.pymes.common.models.mappers.TenantMapper;
 import auth.pymes.common.models.mappers.UserMapper;
+import auth.pymes.repositories.RefreshTokenRepository;
 import auth.pymes.repositories.TenantRepository;
 import auth.pymes.repositories.UserEntityRepository;
 import auth.pymes.repositories.UserTenantRepository;
@@ -43,6 +44,7 @@ public class TenantServiceImpl implements TenantService {
     private final UserEntityRepository userRepository;
     private final TenantRepository tenantRepository;
     private final UserTenantRepository userTenantRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
     private final JwtService jwtService;
     private final TenantMapper tenantMapper;
     private final UserMapper userMapper;
@@ -164,6 +166,8 @@ public class TenantServiceImpl implements TenantService {
 
         tenant.setIsActive(false);
         tenantRepository.save(tenant);
+        // Suspender la empresa corta sus sesiones: el access token vive <=15 min, el refresh muere aquí.
+        refreshTokenRepository.deleteByTenantId(tenantId);
 
         log.info("Usuario {} realizo shutdown del tenant {} ({})", user.getEmail(), tenant.getName(), tenantId);
     }

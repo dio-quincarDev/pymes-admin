@@ -51,10 +51,6 @@ public class IdempotencyFilter extends OncePerRequestFilter {
 
         // scope por tenant para no colisionar entre pymes
         String tenant = request.getHeader("X-Tenant-Id");
-        if (tenant == null || tenant.isBlank()) {
-            tenant = request.getParameter("tenantId");
-        }
-        // si no hay tenant aún, usa key global (onboarding)
         String redisKey = PREFIX + (tenant != null ? tenant + ":" : "") + key;
 
         String cached = stringRedisTemplate.opsForValue().get(redisKey);

@@ -35,7 +35,7 @@ class ProveedorProductoEdgeCaseIntegrationTest extends AbstractIntegrationTest {
         var tenantId = UUID.randomUUID();
 
         // 1) Onboarding restaurante → 25 productos base
-        var onboardingResult = mockMvc.perform(post("/api/v1/core/setup/{tenantId}/onboarding", tenantId)
+        var onboardingResult = mockMvc.perform(post("/api/v1/core/setup/onboarding").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("industry", "restaurante"))))
                 .andExpect(status().isOk())
@@ -45,7 +45,7 @@ class ProveedorProductoEdgeCaseIntegrationTest extends AbstractIntegrationTest {
         assertThat(setupResponse.get("industry").asText()).isEqualTo("restaurante");
 
         // 2) Crear proveedor Toledano (sin contacto — opcional)
-        var toledanoResult = mockMvc.perform(post("/api/v1/core/proveedores")
+        var toledanoResult = mockMvc.perform(post("/api/v1/core/proveedores").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "tenantId", tenantId.toString(),
@@ -60,7 +60,7 @@ class ProveedorProductoEdgeCaseIntegrationTest extends AbstractIntegrationTest {
         var toledanoId = objectMapper.readTree(toledanoResult.getResponse().getContentAsString()).get("id").asText();
 
         // 3) Crear proveedor Avícolas Atenas (contactEmail opcional presente)
-        var atenasResult = mockMvc.perform(post("/api/v1/core/proveedores")
+        var atenasResult = mockMvc.perform(post("/api/v1/core/proveedores").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "tenantId", tenantId.toString(),
@@ -85,7 +85,7 @@ class ProveedorProductoEdgeCaseIntegrationTest extends AbstractIntegrationTest {
 
         // 6) Verificar GET /productos → 31 productos (25 + 6)
         //    Cada uno con proveedorId y proveedorName correctos
-        var allProducts = mockMvc.perform(get("/api/v1/core/productos?tenantId={tid}", tenantId))
+        var allProducts = mockMvc.perform(get("/api/v1/core/productos").header("X-Tenant-Id", tenantId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(31))
                 .andReturn();
@@ -126,7 +126,7 @@ class ProveedorProductoEdgeCaseIntegrationTest extends AbstractIntegrationTest {
                         "cantidad", 50,
                         "precioUnitario", 3.50,
                         "descuento", 0)));
-        mockMvc.perform(post("/api/v1/core/facturas")
+        mockMvc.perform(post("/api/v1/core/facturas").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(facturaBody1)))
                 .andExpect(status().isOk())
@@ -147,7 +147,7 @@ class ProveedorProductoEdgeCaseIntegrationTest extends AbstractIntegrationTest {
                         "cantidad", 20,
                         "precioUnitario", 5.00,
                         "descuento", 0)));
-        mockMvc.perform(post("/api/v1/core/facturas")
+        mockMvc.perform(post("/api/v1/core/facturas").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(facturaBody2)))
                 .andExpect(status().isOk())
@@ -160,14 +160,14 @@ class ProveedorProductoEdgeCaseIntegrationTest extends AbstractIntegrationTest {
         var tenantId = UUID.randomUUID();
 
         // Onboarding restaurante → incluye Arroz (sin proveedor)
-        mockMvc.perform(post("/api/v1/core/setup/{tenantId}/onboarding", tenantId)
+        mockMvc.perform(post("/api/v1/core/setup/onboarding").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("industry", "restaurante"))))
                 .andExpect(status().isOk());
 
         // Seleccionar el primer producto de la plantilla (no tiene proveedor)
         var productsJson = objectMapper.readTree(mockMvc.perform(
-                get("/api/v1/core/productos?tenantId={tid}", tenantId))
+                get("/api/v1/core/productos").header("X-Tenant-Id", tenantId))
                 .andExpect(status().isOk()).andReturn()
                 .getResponse().getContentAsString());
         var seedProduct = productsJson.get(0);
@@ -179,7 +179,7 @@ class ProveedorProductoEdgeCaseIntegrationTest extends AbstractIntegrationTest {
         var presSeed = addPresentation(seedProductId, tenantId, "Unidad", 2);
 
         // Crear proveedor
-        var provResult = mockMvc.perform(post("/api/v1/core/proveedores")
+        var provResult = mockMvc.perform(post("/api/v1/core/proveedores").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "tenantId", tenantId.toString(),
@@ -188,7 +188,7 @@ class ProveedorProductoEdgeCaseIntegrationTest extends AbstractIntegrationTest {
         var providerId = objectMapper.readTree(provResult.getResponse().getContentAsString()).get("id").asText();
 
         // Factura de ese proveedor usando el producto de plantilla (sin proveedor asignado)
-        mockMvc.perform(post("/api/v1/core/facturas")
+        mockMvc.perform(post("/api/v1/core/facturas").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "tenantId", tenantId.toString(),
@@ -219,13 +219,13 @@ class ProveedorProductoEdgeCaseIntegrationTest extends AbstractIntegrationTest {
         var prodId = createProduct(tenantId, "Queso", "Q-001", provA);
 
         // Verificar que tiene proveedor A
-        mockMvc.perform(get("/api/v1/core/productos/{id}?tenantId={tid}", prodId, tenantId))
+        mockMvc.perform(get("/api/v1/core/productos/{id}", prodId).header("X-Tenant-Id", tenantId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.proveedorName").value("Proveedor A"))
                 .andExpect(jsonPath("$.proveedorId").value(provA));
 
         // Actualizar a proveedor B
-        mockMvc.perform(put("/api/v1/core/productos/{id}?tenantId={tid}", prodId, tenantId)
+        mockMvc.perform(put("/api/v1/core/productos/{id}", prodId).header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "tenantId", tenantId.toString(),
@@ -237,7 +237,7 @@ class ProveedorProductoEdgeCaseIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.proveedorId").value(provB));
 
         // Quitar proveedor (set null)
-        mockMvc.perform(put("/api/v1/core/productos/{id}?tenantId={tid}", prodId, tenantId)
+        mockMvc.perform(put("/api/v1/core/productos/{id}", prodId).header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "tenantId", tenantId.toString(),
@@ -255,47 +255,47 @@ class ProveedorProductoEdgeCaseIntegrationTest extends AbstractIntegrationTest {
         var tenantB = UUID.randomUUID();
 
         // Tenant A: onboarding + proveedor + producto
-        mockMvc.perform(post("/api/v1/core/setup/{tenantId}/onboarding", tenantA)
+        mockMvc.perform(post("/api/v1/core/setup/onboarding").header("X-Tenant-Id", tenantA)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("industry", "restaurante"))))
                 .andExpect(status().isOk());
         var provA = createProvider(tenantA, "Prov A");
 
         // Tenant B: onboarding + proveedor (mismo nombre pero aislado)
-        mockMvc.perform(post("/api/v1/core/setup/{tenantId}/onboarding", tenantB)
+        mockMvc.perform(post("/api/v1/core/setup/onboarding").header("X-Tenant-Id", tenantB)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("industry", "restaurante"))))
                 .andExpect(status().isOk());
         var provB = createProvider(tenantB, "Prov B");
 
         // Tenant A no ve los proveedores de B
-        mockMvc.perform(get("/api/v1/core/proveedores?tenantId={tid}", tenantA))
+        mockMvc.perform(get("/api/v1/core/proveedores").header("X-Tenant-Id", tenantA))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].name").value("Prov A"));
 
-        mockMvc.perform(get("/api/v1/core/proveedores?tenantId={tid}", tenantB))
+        mockMvc.perform(get("/api/v1/core/proveedores").header("X-Tenant-Id", tenantB))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].name").value("Prov B"));
 
         // Productos de Tenant A están aislados
         var productsA = objectMapper.readTree(mockMvc.perform(
-                get("/api/v1/core/productos?tenantId={tid}", tenantA))
+                get("/api/v1/core/productos").header("X-Tenant-Id", tenantA))
                 .andExpect(status().isOk()).andReturn()
                 .getResponse().getContentAsString());
         assertThat(productsA.size()).isEqualTo(25); // solo los de restaurante, sin chicken
 
         // Producto de A no existe en B
         var prodA = createProduct(tenantA, "Exclusivo A", "EXC-A-001", provA);
-        mockMvc.perform(get("/api/v1/core/productos/{id}?tenantId={tid}", prodA, tenantB))
+        mockMvc.perform(get("/api/v1/core/productos/{id}", prodA).header("X-Tenant-Id", tenantB))
                 .andExpect(status().isNotFound());
     }
 
     // ---- helpers ----
 
     private String createProvider(UUID tenantId, String name) throws Exception {
-        var result = mockMvc.perform(post("/api/v1/core/proveedores")
+        var result = mockMvc.perform(post("/api/v1/core/proveedores").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "tenantId", tenantId.toString(),
@@ -310,7 +310,7 @@ class ProveedorProductoEdgeCaseIntegrationTest extends AbstractIntegrationTest {
         map.put("name", name);
         map.put("sku", sku);
         if (proveedorId != null) map.put("proveedorId", proveedorId);
-        var result = mockMvc.perform(post("/api/v1/core/productos")
+        var result = mockMvc.perform(post("/api/v1/core/productos").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(map)))
                 .andExpect(status().isOk()).andReturn();
@@ -318,7 +318,7 @@ class ProveedorProductoEdgeCaseIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String addPresentation(String productId, UUID tenantId, String name, int conversion) throws Exception {
-        var result = mockMvc.perform(post("/api/v1/core/productos/{id}/presentaciones?tenantId={tid}", productId, tenantId)
+        var result = mockMvc.perform(post("/api/v1/core/productos/{id}/presentaciones", productId).header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("name", name, "conversion", conversion))))
                 .andExpect(status().isOk()).andReturn();
