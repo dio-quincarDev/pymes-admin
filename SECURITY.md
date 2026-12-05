@@ -28,6 +28,7 @@ entornos de terceros.
 
 - [Auditoría de aislamiento multi-tenant (Lab 1)](security/audit-tenant-isolation.md)
 - [Índice de hallazgos](security/README.md)
+- [Escáneres en CI](security/scanners.md)
 - [Gestión de secretos](deployment/SECRETS.md)
 
 La línea base de los hallazgos es la auditoría externa de **DEXA Panamá** (2026-10-31). La

@@ -79,6 +79,7 @@ nav:
       - Política: SECURITY.md
       - Auditoría multi-tenant (Lab 1): security/audit-tenant-isolation.md
       - Índice de hallazgos: security/README.md
+      - Escáneres en CI: security/scanners.md
       - Hallazgos:
           - DS-001 — Tenant del body/path: security/findings/DS-001.md
           - DS-002 — Header del cliente sin claim: security/findings/DS-002.md
