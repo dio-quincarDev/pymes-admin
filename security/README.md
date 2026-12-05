@@ -35,7 +35,8 @@ Requisitos: Docker, `jq`, `python3` y el stack levantado.
 docker compose up -d
 
 # Siembra Empresa A y Empresa B por la API real de registro.
-# Deja TENANT_A, TENANT_B, TOKEN_A y TOKEN_B en .security-env (git-ignored).
+# La contraseña de laboratorio se genera y queda en .security-env (git-ignored).
+# Para reutilizar un stack ya sembrado: AUDIT_PASSWORD='...' ./security/repro/seed.sh
 ./security/repro/seed.sh
 
 # Un hallazgo concreto o todos en orden.

@@ -75,6 +75,16 @@ nav:
       - Quick start CI/CD: deployment/QUICK_START.md
       - Secretos: deployment/SECRETS.md
       - Reportes diarios: docs/DAILY_REPORTS_PROJECT.md
+  - Seguridad:
+      - Política: SECURITY.md
+      - Auditoría multi-tenant (Lab 1): security/audit-tenant-isolation.md
+      - Índice de hallazgos: security/README.md
+      - Hallazgos:
+          - DS-001 — Tenant del body/path: security/findings/DS-001.md
+          - DS-002 — Header del cliente sin claim: security/findings/DS-002.md
+          - DS-003 — Caché sin tenant: security/findings/DS-003.md
+          - DS-005 — Sesiones tras suspender: security/findings/DS-005.md
+          - DS-007 — Reportes globales: security/findings/DS-007.md
   - Guías:
       - Usuario: docs/guides/user-guide.md
       - Administración: docs/guides/admin-guide.md

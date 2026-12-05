@@ -2,6 +2,7 @@
 
 **Alcance:** DS-001, DS-002, DS-003, DS-005, DS-007
 **HEAD auditado:** `a42b949` (2026-12-04), 88 commits después del commit auditado por DEXA
+**Remediación:** `b0a3704` (2026-12-05) — los 5 hallazgos cerrados y verificados contra el stack real
 **Línea base:** auditoría externa DEXA Panamá, análisis estático del commit `759f6d00`
 (2026-10-31). Este laboratorio **no descubre** los hallazgos: los reproduce contra el código
 actual, mide su estado real y documenta la evidencia dinámica que el informe estático no tenía.
@@ -12,13 +13,16 @@ actual, mide su estado real y documenta la evidencia dinámica que el informe es
 
 | # | Hallazgo | Estado dinámico en HEAD | Severidad |
 |---|---|---|---|
-| DS-001 | El tenant del body/path sustituye al autenticado | **Confirmado** — lectura y escritura cross-tenant | Crítica |
-| DS-002 | El gateway conserva el tenant enviado por el cliente si el JWT no tiene empresa | **Confirmado** — cadena con DS-005 | Crítica |
-| DS-003 | La caché se salta la comprobación de pertenencia | **Latente** — la caché está inerte | Alta (si se activa) |
-| DS-005 | Suspender/expulsar no corta las sesiones | **Confirmado** — el refresh sigue emitiendo tokens | Alta |
-| DS-007 | Cualquier OWNER dispara los reportes de todo el sistema | **Confirmado** — barrido global | Alta |
+| DS-001 | El tenant del body/path sustituye al autenticado | **Cerrado** — el tenant sale solo del contexto | Crítica |
+| DS-002 | El gateway conserva el tenant enviado por el cliente si el JWT no tiene empresa | **Cerrado** — headers borrados y tenant exigido | Crítica |
+| DS-003 | La caché se salta la comprobación de pertenencia | **Cerrado** — claves con tenant y caché activa | Alta (si se activa) |
+| DS-005 | Suspender/expulsar no corta las sesiones | **Cerrado** — refresh y revocación en transiciones | Alta |
+| DS-007 | Cualquier OWNER dispara los reportes de todo el sistema | **Cerrado** — el HTTP solo genera su tenant | Alta |
 
-Cada hallazgo tiene su documento con repro y evidencia en `security/findings/DS-XXX.md`.
+Las secciones de abajo conservan la evidencia del estado vulnerable en `a42b949`; el cierre se
+documenta en [Remediación](#remediacion). Cada hallazgo tiene su documento con repro, evidencia y
+snapshot del fix en `security/findings/DS-XXX.md`.
+
 Todos los ataques se ejecutan contra el stack real (`docker compose up -d`), con usuarios
 sembrados por la API pública de registro (`security/repro/seed.sh`), no por SQL.
 
@@ -67,8 +71,8 @@ fuente autenticada**. Unos lo sustituyen, otros lo omiten, otros lo ignoran al r
 
 **Por qué el escáner no lo ve:** no hay una línea insegura; hay dos fuentes de verdad y el bug
 está en la relación entre filtro, controller y servicio.
-**Fix:** derivar el tenant siempre del contexto autenticado y eliminar `tenantId` de DTOs y
-parámetros. Detalle en `findings/DS-001.md`.
+**Fix aplicado en `b0a3704`:** derivar el tenant siempre del contexto autenticado y eliminar
+`tenantId` de DTOs y parámetros. Detalle en `findings/DS-001.md`.
 
 ---
 
@@ -92,8 +96,8 @@ El paso 5 es el más importante: **el problema de fondo está en core**, que ace
 
 **Mitigación parcial ya presente:** el gateway usa `set()` en vez de `add()`. Eso cierra el caso
 "token con tenant A + header B", pero no el caso "token sin tenant".
-**Fix:** borrar siempre los headers de identidad entrantes, rechazar requests sin tenant
-autenticado y validar membresía en core. Detalle en `findings/DS-002.md`.
+**Fix aplicado en `b0a3704`:** borrar siempre los headers de identidad entrantes, rechazar requests
+sin tenant autenticado y validar membresía en core. Detalle en `findings/DS-002.md`.
 
 ---
 
@@ -111,8 +115,8 @@ consultado con otro tenant devuelve 404 (el check sí se ejecuta).
 
 **Por qué importa:** es una vulnerabilidad dormida. El día que alguien "arregle" el condicional
 para optimizar, se activan a la vez la fuga de 8 endpoints y la evasión de autorización durante el
-TTL. **Fix:** incluir el tenant en todas las claves y corregir el condicional — los dos cambios
-son inseparables. Detalle en `findings/DS-003.md`.
+TTL. **Fix aplicado en `b0a3704`:** incluir el tenant en todas las claves y corregir el condicional
+— los dos cambios son inseparables. Detalle en `findings/DS-003.md`.
 
 ---
 
@@ -134,8 +138,9 @@ membresías. El gateway nunca consulta el estado de la empresa, y `refreshToken(
 
 El detalle engañoso: la respuesta del refresh dice `activeTenant: null`, pero el JWT lleva el
 tenant de B. Un revisor que solo mire el JSON concluiría que ya no hay empresa.
-**Fix:** versión de sesión/permisos por usuario+tenant, revocada al suspender, expulsar o cambiar
-rol; el refresh debe rechazar empresas inactivas. Detalle en `findings/DS-005.md`.
+**Fix aplicado en `b0a3704`:** el refresh rechaza empresas y membresías inactivas; shutdown,
+expulsión y cambio de rol revocan los refresh tokens. El access token vive como máximo su TTL.
+Detalle en `findings/DS-005.md`.
 
 ---
 
@@ -158,8 +163,8 @@ Tres tenants (C lo crea el repro de DS-002), un solo request de A. Con `dryRun=f
 los reportes de todos los clientes y se consume el período para todos. No se ejecutó a propósito
 para no enviar correos reales.
 **Por qué el escáner no lo ve:** el endpoint **sí** tiene `@PreAuthorize`; el control existe pero
-autoriza el rol, no el alcance. **Fix:** separar "generar mi reporte" (feature de cliente) de
-"generar los de todos" (tarea de operación). Detalle en `findings/DS-007.md`.
+autoriza el rol, no el alcance. **Fix aplicado en `b0a3704`:** separar "generar mi reporte"
+(feature de cliente) de "generar los de todos" (tarea de operación). Detalle en `findings/DS-007.md`.
 
 ---
 
@@ -186,6 +191,33 @@ es un chequeo, es una cadena de supuestos que deben coincidir**.
 
 ---
 
+## Remediación
+
+Commit [`b0a3704`](https://github.com/dio-quincarDev/pymes-admin/commit/b0a3704) (2026-12-05).
+Los cinco fixes aplican la misma regla: **el tenant sale del contexto autenticado, nunca del
+request**.
+
+- **DS-001 / DS-002 — una sola fuente de verdad.** El gateway borra los cinco headers de identidad
+  antes de inyectar los claims (`setOrRemove`); core rechaza con `403` toda ruta
+  `/api/v1/core/**` sin `X-Tenant-Id` y ya no acepta `tenantId` en DTOs ni paths. El `tenantId`
+  del body se ignora.
+- **DS-003 — caché con tenant.** Las claves de detalle usan `#tenantId + ':' + #id` en los 8
+  recursos y `CacheConfig` perdió el `@ConditionalOnBean` que la dejaba inerte.
+- **DS-005 — revocar es cortar la sesión.** El refresh filtra membresías activas y rechaza
+  empresas suspendidas (`TENANT_INACTIVE`); shutdown, expulsión y cambio de rol borran los refresh
+  tokens del usuario/tenant. El access token ya emitido vive como máximo 15 minutos.
+- **DS-007 — rol no es alcance.** `POST /reportes/monthly` recibe el tenant del header y llama
+  `runTenant()`; el barrido global `findOwners()` queda solo en el `@Scheduled`.
+
+**Verificación final (2026-12-05, stack real):** `lab1-isolation.sh all` deja los 5 ataques en
+`403/404`; Redis solo guarda claves `productos::<tenant>:<id>`; el scheduler procesa únicamente el
+tenant de A. Suites: auth 171 unit, core 286 unit + 4 de integración
+(`TenantIsolationHardeningIntegrationTest`), gateway 50.
+
+Cada finding tiene su snapshot de código y su test de regresión en `findings/DS-XXX.md`.
+
+---
+
 ## Conceptos que deja el lab
 
 1. **El tenant nunca viene del cliente.** Se deriva del contexto autenticado; si un DTO o un
@@ -202,8 +234,6 @@ es un chequeo, es una cadena de supuestos que deben coincidir**.
 
 ## Pendientes
 
-- **Regresión:** convertir cada repro en un test negativo que falle hoy (`@Disabled("DS-00X")` o
-  perfil `security`) para que el fix se pueda verificar.
 - **Lab 2:** DS-004, DS-008, DS-009, DS-010, DS-011, DS-030 (abuso de lógica de negocio).
   Incluye verificar si `IdempotencyFilter` está inerte por el mismo patrón de
   `@ConditionalOnBean` que `CacheConfig`.
@@ -217,3 +247,6 @@ Hallazgos identificados por **DEXA Panamá** en la auditoría estática del comm
 (2026-10-31). Este documento verifica su vigencia en `a42b949`, aporta reproducción dinámica y
 evidencia de runtime, y documenta el estado real de cada control. Los scripts de reproducción
 viven en `security/repro/` y son idempotentes contra un stack local.
+
+La remediación (`b0a3704`), los tests de regresión y este laboratorio son trabajo propio sobre el
+informe de DEXA.
