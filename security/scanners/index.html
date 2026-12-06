@@ -1563,6 +1563,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#linea-base-2026-12-05" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Línea base (2026-12-05)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Línea base (2026-12-05)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#semgrep-2-falsos-positivos" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Semgrep: 2 falsos positivos
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#trivy-36-clasificados-por-riesgo-real" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Trivy: 36, clasificados por riesgo real
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pendientes-que-salieron-de-la-linea-base" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pendientes que salieron de la línea base
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#criterio-para-pasar-a-bloqueante" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2224,6 +2274,56 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#linea-base-2026-12-05" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Línea base (2026-12-05)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Línea base (2026-12-05)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#semgrep-2-falsos-positivos" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Semgrep: 2 falsos positivos
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#trivy-36-clasificados-por-riesgo-real" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Trivy: 36, clasificados por riesgo real
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pendientes-que-salieron-de-la-linea-base" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Pendientes que salieron de la línea base
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#criterio-para-pasar-a-bloqueante" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2298,6 +2398,42 @@ semgrep<span class="w"> </span>scan<span class="w"> </span>--config<span class="
 docker<span class="w"> </span>run<span class="w"> </span>--rm<span class="w"> </span>-v<span class="w"> </span><span class="s2">"</span><span class="nv">$PWD</span><span class="s2">:/src"</span><span class="w"> </span>aquasec/trivy:latest<span class="w"> </span>fs<span class="w"> </span>/src<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--scanners<span class="w"> </span>vuln,misconfig<span class="w"> </span>--severity<span class="w"> </span>HIGH,CRITICAL
 </code></pre></div>
+<h2 id="linea-base-2026-12-05">Línea base (2026-12-05)<a class="headerlink" href="#linea-base-2026-12-05" title="Permanent link">&para;</a></h2>
+<p>Primera corrida sobre <code>feature/security-scanners</code>: <strong>2 hallazgos de Semgrep y 36 de Trivy</strong>
+(HIGH/CRITICAL).</p>
+<h3 id="semgrep-2-falsos-positivos">Semgrep: 2 falsos positivos<a class="headerlink" href="#semgrep-2-falsos-positivos" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>http-response-splitting</code> en <code>OAuth2IntentCookieFilter</code>: el valor de la cookie viene del
+  request, pero Tomcat rechaza CRLF en headers → no explotable.</li>
+<li><code>no-direct-response-writer</code> en <code>IdempotencyFilter</code>: escribe un JSON cacheado previamente,
+  no contenido del usuario → no es XSS.</li>
+</ul>
+<h3 id="trivy-36-clasificados-por-riesgo-real">Trivy: 36, clasificados por riesgo real<a class="headerlink" href="#trivy-36-clasificados-por-riesgo-real" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Grave, corregido:</strong> JasperReports 7.0.4 → CVE-2026-6009 (deserialización → RCE).
+  Bump a 7.0.7.</li>
+<li><strong>Medio, corregido:</strong> pgjdbc 42.7.5 (auth) y 42.7.10 (core) → CVE-2026-54291 (downgrade de
+  la autenticación SCRAM). Bump a 42.7.12.</li>
+<li><strong>Bajo, pendiente:</strong> Spring Boot actuator (auth 3.4.3, gateway 3.3.10) →
+  CVE-2026-22731/22733 (bypass en endpoints de health). Solo se exponen
+  <code>health,info,prometheus</code> y los puertos no son públicos. El fix implica subir el parent a
+  3.5.x: PR propio por el riesgo de regresión en Spring Security.</li>
+<li><strong>~25 npm, pendiente:</strong> axios, vue-i18n, Quasar SSR, picomatch, form-data. La mayoría aplica
+  a SSR o al proxy de desarrollo, que este SPA/PWA no usa; el prototype pollution de axios sí
+  llega al bundle. Lote de <code>npm audit</code> pendiente.</li>
+</ul>
+<p>Los fixes de JasperReports y pgjdbc se aplicaron en <code>07d1b41</code>, junto con el borrado del
+fallback <code>tenantId</code> del <code>IdempotencyFilter</code> (código fósil del flujo OAuth previo al Lab 1).</p>
+<h3 id="pendientes-que-salieron-de-la-linea-base">Pendientes que salieron de la línea base<a class="headerlink" href="#pendientes-que-salieron-de-la-linea-base" title="Permanent link">&para;</a></h3>
+<ol>
+<li>Quitar <code>?tenantId=</code> de los tres POST del frontend (<code>factura.service.ts</code>,
+   <code>prestamo.service.ts</code>, <code>producto.service.ts</code>): el backend ya lo ignora, pero un store
+   desincronizado provoca un 403 "Tenant ID mismatch".</li>
+<li>Trivy bloqueante solo para backend, con <code>ignore-unfixed: true</code> (ver criterio abajo).</li>
+<li>Lote de dependencias npm.</li>
+<li>Bump del parent Spring Boot en auth y gateway (PR propio).</li>
+</ol>
+<p>No son un laboratorio: son mantenimiento de la Fase 2 y se cierran como commits o PRs normales.</p>
 <h2 id="criterio-para-pasar-a-bloqueante">Criterio para pasar a bloqueante<a class="headerlink" href="#criterio-para-pasar-a-bloqueante" title="Permanent link">&para;</a></h2>
 <p>La decisión se toma con la línea base, no antes:</p>
 <ol>
