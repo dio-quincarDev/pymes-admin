@@ -1586,10 +1586,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#trivy-36-clasificados-por-riesgo-real" class="md-nav__link">
+  <a href="#trivy-36-deps-directas-clasificados-por-riesgo-real" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Trivy: 36, clasificados por riesgo real
+        Trivy: 36 (deps directas), clasificados por riesgo real
       
     </span>
   </a>
@@ -2297,10 +2297,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#trivy-36-clasificados-por-riesgo-real" class="md-nav__link">
+  <a href="#trivy-36-deps-directas-clasificados-por-riesgo-real" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Trivy: 36, clasificados por riesgo real
+        Trivy: 36 (deps directas), clasificados por riesgo real
       
     </span>
   </a>
@@ -2364,8 +2364,10 @@
 
 <h1 id="escaneres-en-ci-fase-2">Escáneres en CI (Fase 2)<a class="headerlink" href="#escaneres-en-ci-fase-2" title="Permanent link">&para;</a></h1>
 <p>Dos escáneres complementarios corren en <code>.github/workflows/ci.yml</code> sobre cada push a
-<code>feature/**</code>, <code>develop</code> y <code>main</code>, y en cada PR a <code>develop</code>/<code>main</code>. En esta primera fase son
-<strong>informativos</strong>: reportan, no bloquean.</p>
+<code>feature/**</code>, <code>develop</code> y <code>main</code>, y en cada PR a <code>develop</code>/<code>main</code>. Semgrep sigue siendo
+<strong>informativo</strong>; Trivy mantiene el reporte informativo del repo completo y, además, <strong>bloquea</strong>
+el merge si aparece un hallazgo HIGH/CRITICAL nuevo en las <strong>dependencias directas</strong> de
+<code>backend/</code> (ver <em>Limitaciones</em>).</p>
 <h2 id="que-corre">Qué corre<a class="headerlink" href="#que-corre" title="Permanent link">&para;</a></h2>
 <h3 id="semgrep">Semgrep<a class="headerlink" href="#semgrep" title="Permanent link">&para;</a></h3>
 <ul>
@@ -2384,6 +2386,13 @@
 <li><code>exit-code: '0'</code> y <code>limit-severities-for-sarif: true</code>: el reporte solo trae HIGH/CRITICAL y no
   falla el job.</li>
 <li>Resultado en el artefacto <code>trivy-sarif</code>.</li>
+<li>Un segundo paso <code>Gate backend (bloqueante)</code> escanea solo <code>backend/</code> con <code>exit-code: '1'</code>
+  e <code>ignore-unfixed: true</code>: un CVE sin versión corregida no frena un deploy. Sin caché Maven,
+  Trivy solo resuelve dependencias directas: ese es el alcance real del gate (la limitación
+  aplica solo a <code>vuln</code>; <code>misconfig</code> revisa todos los Dockerfiles).</li>
+<li><code>.trivyignore</code> en la raíz lista las excepciones aceptadas con su justificación; el gate la
+  aplica vía <code>trivyignores</code>. El paso informativo sigue reportando el repo completo (npm y
+  <code>docker-compose*.yml</code> incluidos), así que el SARIF no pierde visibilidad.</li>
 </ul>
 <h2 id="como-leer-los-resultados">Cómo leer los resultados<a class="headerlink" href="#como-leer-los-resultados" title="Permanent link">&para;</a></h2>
 <p>En la corrida de Actions: <strong>Artifacts</strong> → <code>semgrep-sarif</code> o <code>trivy-sarif</code>. El resumen del job
@@ -2397,10 +2406,16 @@ semgrep<span class="w"> </span>scan<span class="w"> </span>--config<span class="
 
 docker<span class="w"> </span>run<span class="w"> </span>--rm<span class="w"> </span>-v<span class="w"> </span><span class="s2">"</span><span class="nv">$PWD</span><span class="s2">:/src"</span><span class="w"> </span>aquasec/trivy:latest<span class="w"> </span>fs<span class="w"> </span>/src<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--scanners<span class="w"> </span>vuln,misconfig<span class="w"> </span>--severity<span class="w"> </span>HIGH,CRITICAL
+
+<span class="c1"># Reproducir el gate (sin montar ~/.m2, igual que CI: deps directas)</span>
+docker<span class="w"> </span>run<span class="w"> </span>--rm<span class="w"> </span>-v<span class="w"> </span><span class="s2">"</span><span class="nv">$PWD</span><span class="s2">:/src"</span><span class="w"> </span>aquasec/trivy:latest<span class="w"> </span>fs<span class="w"> </span>/src/backend<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--scanners<span class="w"> </span>vuln,misconfig<span class="w"> </span>--severity<span class="w"> </span>HIGH,CRITICAL<span class="w"> </span>--ignore-unfixed<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--ignorefile<span class="w"> </span>/src/.trivyignore<span class="w"> </span>--exit-code<span class="w"> </span><span class="m">1</span>
 </code></pre></div>
 <h2 id="linea-base-2026-12-05">Línea base (2026-12-05)<a class="headerlink" href="#linea-base-2026-12-05" title="Permanent link">&para;</a></h2>
 <p>Primera corrida sobre <code>feature/security-scanners</code>: <strong>2 hallazgos de Semgrep y 36 de Trivy</strong>
-(HIGH/CRITICAL).</p>
+(HIGH/CRITICAL). El runner no tenía caché Maven, así que Trivy solo resolvió dependencias
+directas; con <code>~/.m2</code> local, el árbol completo da ~196.</p>
 <h3 id="semgrep-2-falsos-positivos">Semgrep: 2 falsos positivos<a class="headerlink" href="#semgrep-2-falsos-positivos" title="Permanent link">&para;</a></h3>
 <ul>
 <li><code>http-response-splitting</code> en <code>OAuth2IntentCookieFilter</code>: el valor de la cookie viene del
@@ -2408,7 +2423,7 @@ docker<span class="w"> </span>run<span class="w"> </span>--rm<span class="w"> </
 <li><code>no-direct-response-writer</code> en <code>IdempotencyFilter</code>: escribe un JSON cacheado previamente,
   no contenido del usuario → no es XSS.</li>
 </ul>
-<h3 id="trivy-36-clasificados-por-riesgo-real">Trivy: 36, clasificados por riesgo real<a class="headerlink" href="#trivy-36-clasificados-por-riesgo-real" title="Permanent link">&para;</a></h3>
+<h3 id="trivy-36-deps-directas-clasificados-por-riesgo-real">Trivy: 36 (deps directas), clasificados por riesgo real<a class="headerlink" href="#trivy-36-deps-directas-clasificados-por-riesgo-real" title="Permanent link">&para;</a></h3>
 <ul>
 <li><strong>Grave, corregido:</strong> JasperReports 7.0.4 → CVE-2026-6009 (deserialización → RCE).
   Bump a 7.0.7.</li>
@@ -2429,9 +2444,12 @@ fallback <code>tenantId</code> del <code>IdempotencyFilter</code> (código fósi
 <li>Quitar <code>?tenantId=</code> de los tres POST del frontend (<code>factura.service.ts</code>,
    <code>prestamo.service.ts</code>, <code>producto.service.ts</code>): el backend ya lo ignora, pero un store
    desincronizado provoca un 403 "Tenant ID mismatch".</li>
-<li>Trivy bloqueante solo para backend, con <code>ignore-unfixed: true</code> (ver criterio abajo).</li>
+<li>~~Trivy bloqueante solo para backend, con <code>ignore-unfixed: true</code>~~ → cerrado: gate de
+   backend con <code>.trivyignore</code> justificado (ver <em>Qué corre</em>), limitado a deps directas.</li>
 <li>Lote de dependencias npm.</li>
 <li>Bump del parent Spring Boot en auth y gateway (PR propio).</li>
+<li>SCA completo: cachear <code>~/.m2</code> + <code>dependency:go-offline</code> en el job Trivy, re-baseline
+   (~196) y bumps de parents; recién entonces el gate cubre el árbol completo.</li>
 </ol>
 <p>No son un laboratorio: son mantenimiento de la Fase 2 y se cierran como commits o PRs normales.</p>
 <h2 id="criterio-para-pasar-a-bloqueante">Criterio para pasar a bloqueante<a class="headerlink" href="#criterio-para-pasar-a-bloqueante" title="Permanent link">&para;</a></h2>
@@ -2443,7 +2461,9 @@ fallback <code>tenantId</code> del <code>IdempotencyFilter</code> (código fósi
    positivos justificados se marcan con <code>nosemgrep</code> y un comentario con el motivo.</li>
 <li>Trivy: pasar a <code>exit-code: '1'</code> solo con <code>ignore-unfixed: true</code>; un CVE sin versión
    corregida no debe frenar un deploy. Las excepciones aceptadas se documentan en
-   <code>.trivyignore</code> con su justificación.</li>
+   <code>.trivyignore</code> con su justificación. Ojo: <code>ignore-unfixed</code> solo no alcanzó en la
+   línea base — los 2 CVE de actuator tienen fix (3.5.12) y tuvieron que ir al ignore
+   con el bump del parent Boot como condición de salida.</li>
 <li>Todo cambio a bloqueante va en su propio PR, para que el equipo sepa que el CI ahora
    puede detener merges.</li>
 </ol>
@@ -2454,8 +2474,14 @@ fallback <code>tenantId</code> del <code>IdempotencyFilter</code> (código fósi
   auditoría, no la sustituyen.</li>
 <li>Trivy escanea el sistema de archivos: no construye imágenes ni ejecuta el stack. Eso queda
   en el CD.</li>
-<li>Mientras sean informativos, un CI verde no significa "sin hallazgos": hay que mirar los
-  artefactos.</li>
+<li>El análisis de <code>pom.xml</code> en CI es parcial: Trivy avisa <code>Dependency version cannot be
+  determined. Child dependencies will not be found.</code> y solo resuelve dependencias directas
+  (el runner no tiene caché Maven). El gate cubre ese subconjunto; poblar <code>~/.m2</code> en CI
+  destapa el árbol completo y exige antes el bump de parents de auth y gateway.</li>
+<li>Lo que sigue siendo informativo (Semgrep y el reporte completo de Trivy) no implica
+  ausencia de hallazgos: un CI verde no exime de mirar los artefactos. El gate de backend
+  garantiza que no entre un HIGH/CRITICAL nuevo sin justificar en <code>.trivyignore</code> <strong>solo
+  sobre las dependencias directas</strong> que Trivy resuelve.</li>
 </ul>
 
 
