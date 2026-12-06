@@ -47,7 +47,7 @@ public class PrestamoServiceImpl implements PrestamoService {
 
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = "prestamos", key = "#id")
+    @Cacheable(cacheNames = "prestamos", key = "#tenantId + ':' + #id")
     public PrestamoResponse findById(UUID id, UUID tenantId) {
         return toResponse(getPrestamo(id, tenantId));
     }
@@ -55,9 +55,9 @@ public class PrestamoServiceImpl implements PrestamoService {
     @Override
     @Transactional
     @CacheEvict(cacheNames = {"prestamos", "costos"}, allEntries = true)
-    public PrestamoResponse create(PrestamoRequest request) {
+    public PrestamoResponse create(UUID tenantId, PrestamoRequest request) {
         var prestamo = Prestamo.builder()
-                .tenantId(request.tenantId())
+                .tenantId(tenantId)
                 .name(request.nombre())
                 .lender(request.prestamista())
                 .amount(request.monto())

@@ -597,7 +597,7 @@ async function loadDependencies() {
   try {
     const [provs, setupRes, prodsRes, colRes, gfRes] = await Promise.all([
       proveedorService.getAll(tenantId),
-      api.get<SetupInfo>(`/core/setup/${tenantId}`),
+      api.get<SetupInfo>('/core/setup'),
       // ponytail: cache-first getAll (productos @Cacheable) — full list, no 100 truncation, category search stays client
       productoService.getAll(tenantId),
       costoService.getAllCollaboradores(tenantId),

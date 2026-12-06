@@ -266,6 +266,7 @@ public class AuthServiceImpl implements AuthService {
 
         if (activeTenantId != null) {
             userTenant = userTenantRepository.findByUserIdAndTenantId(user.getId(), activeTenantId)
+                    .filter(UserTenant::getIsActive)
                     .orElse(null);
         }
 
@@ -282,6 +283,12 @@ public class AuthServiceImpl implements AuthService {
 
         String role = userTenant != null ? userTenant.getRole().name() : "VIEWER";
         Tenant activeTenant = activeTenantId != null ? tenantRepository.findById(activeTenantId).orElse(null) : null;
+
+        // Una empresa suspendida no puede renovar sesiones.
+        if (activeTenant != null && Boolean.FALSE.equals(activeTenant.getIsActive())) {
+            throw new AuthorizationException(TENANT_INACTIVE);
+        }
+
         String plan = activeTenant != null ? activeTenant.getPlan().name() : "FREE";
 
         // 4. Generar nuevos tokens

@@ -2,10 +2,10 @@ import { api } from 'src/boot/axios'
 import type { Patrimonio, PatrimonioRequest } from '../types'
 
 export const patrimonioService = {
-  get(tenantId: string) {
-    return api.get<Patrimonio>(`/core/patrimonio/${tenantId}`)
+  get() {
+    return api.get<Patrimonio>('/core/patrimonio')
   },
-  update(tenantId: string, data: PatrimonioRequest) {
-    return api.put<Patrimonio>(`/core/patrimonio/${tenantId}`, data)
+  update(data: PatrimonioRequest) {
+    return api.put<Patrimonio>('/core/patrimonio', data)
   },
 }

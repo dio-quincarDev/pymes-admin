@@ -6,7 +6,6 @@ import auth.pymes.common.models.enums.AuthProvider;
 import auth.pymes.repositories.UserEntityRepository;
 import auth.pymes.service.AuditService;
 import auth.pymes.service.EmailService;
-import auth.pymes.service.PasswordResetService;
 import auth.pymes.service.impl.PasswordResetServiceImpl;
 import auth.pymes.utils.exception.auth.AuthenticationException;
 import auth.pymes.utils.exception.auth.PasswordResetTokenInvalidException;

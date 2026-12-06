@@ -51,7 +51,7 @@ class GastoServiceImplTest {
         when(repository.save(any(GastoOperativo.class))).thenAnswer(inv -> inv.getArgument(0));
 
         var response = service.update(gasto.getId(), tenantId,
-                new GastoRequest(tenantId, "OTROS", "editado",
+                new GastoRequest("OTROS", "editado",
                         new BigDecimal("60"), LocalDate.of(2026, 11, 5), "EFECTIVO"));
 
         assertThat(response.fecha()).isEqualTo(LocalDate.of(2026, 11, 5));

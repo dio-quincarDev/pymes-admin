@@ -77,7 +77,7 @@ export function useAnalisisGastos(tenantId: string | undefined) {
     try {
       const [prodRes, setupRes] = await Promise.all([
         productoService.getAll(tenantId),
-        api.get<SetupInfo>(`/core/setup/${tenantId}`),
+        api.get<SetupInfo>('/core/setup'),
       ]);
       products.value = prodRes.data;
       setupCategories.value = setupRes.data.categories || [];

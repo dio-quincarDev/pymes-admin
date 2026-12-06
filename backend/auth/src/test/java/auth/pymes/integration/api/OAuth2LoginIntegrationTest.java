@@ -2,7 +2,6 @@ package auth.pymes.integration.api;
 
 import auth.pymes.common.config.OAuth2AuthenticationSuccessHandler;
 import auth.pymes.common.models.dto.request.OAuth2IntentRequest;
-import auth.pymes.common.models.dto.response.OAuth2IntentResponse;
 import auth.pymes.integration.AbstractIntegrationTest;
 import auth.pymes.testutil.TestApiPaths;
 import com.fasterxml.jackson.databind.ObjectMapper;

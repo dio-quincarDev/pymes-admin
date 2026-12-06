@@ -67,7 +67,7 @@ class PatrimonioServiceImplTest {
         when(repository.save(any())).thenAnswer(i -> i.getArgument(0));
 
         var result = service.update(tenantId,
-                new PatrimonioRequest(tenantId, new BigDecimal("2500"), LocalDate.of(2026, 6, 1)));
+                new PatrimonioRequest(new BigDecimal("2500"), LocalDate.of(2026, 6, 1)));
 
         assertThat(result.capitalInicial()).isEqualByComparingTo("2500");
         assertThat(result.fechaInicio()).isEqualTo(LocalDate.of(2026, 6, 1));
@@ -80,7 +80,7 @@ class PatrimonioServiceImplTest {
         when(repository.save(any())).thenAnswer(i -> i.getArgument(0));
 
         var result = service.update(tenantId,
-                new PatrimonioRequest(tenantId, new BigDecimal("500"), null));
+                new PatrimonioRequest(new BigDecimal("500"), null));
 
         assertThat(result.capitalInicial()).isEqualByComparingTo("500");
         assertThat(result.fechaInicio()).isEqualTo(LocalDate.now());

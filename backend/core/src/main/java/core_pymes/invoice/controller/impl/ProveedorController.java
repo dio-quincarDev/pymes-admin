@@ -28,8 +28,8 @@ public class ProveedorController implements ProveedorApi {
     }
 
     @Override
-    public ResponseEntity<ProveedorResponse> create(ProveedorRequest request) {
-        return ResponseEntity.ok(facturaService.createProveedor(request));
+    public ResponseEntity<ProveedorResponse> create(UUID tenantId, ProveedorRequest request) {
+        return ResponseEntity.ok(facturaService.createProveedor(tenantId, request));
     }
 
     @Override

@@ -88,7 +88,7 @@ async function loadSetup() {
   if (!tenantId) return
   try {
     const [setupRes, provRes] = await Promise.all([
-      api.get<SetupInfo>(`/core/setup/${tenantId}`),
+      api.get<SetupInfo>('/core/setup'),
       proveedorService.getAll(tenantId),
     ])
     setupCategories.value = setupRes.data.categories || []

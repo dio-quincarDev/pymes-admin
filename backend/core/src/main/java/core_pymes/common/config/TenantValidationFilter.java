@@ -22,13 +22,25 @@ public class TenantValidationFilter implements Filter {
         String headerTenantId = request.getHeader("X-Tenant-Id");
         String paramTenantId = request.getParameter("tenantId");
 
+        boolean businessRoute = request.getRequestURI().startsWith("/api/v1/core");
+
+        // El tenant solo puede venir del contexto autenticado (header inyectado por el gateway).
+        if (businessRoute && (headerTenantId == null || headerTenantId.isBlank())) {
+            forbidden(response, "Missing authenticated tenant");
+            return;
+        }
+
         if (headerTenantId != null && paramTenantId != null && !headerTenantId.equals(paramTenantId)) {
-            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            response.setContentType("application/json");
-            response.getWriter().write("{\"error\":\"Tenant ID mismatch\",\"status\":403}");
+            forbidden(response, "Tenant ID mismatch");
             return;
         }
 
         chain.doFilter(servletRequest, servletResponse);
+    }
+
+    private static void forbidden(HttpServletResponse response, String error) throws IOException {
+        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+        response.setContentType("application/json");
+        response.getWriter().write("{\"error\":\"" + error + "\",\"status\":403}");
     }
 }

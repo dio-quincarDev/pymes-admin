@@ -28,7 +28,7 @@ class ProductoSkuIntegrationTest extends AbstractIntegrationTest {
         var body = sku == null
                 ? Map.of("tenantId", tenantId.toString(), "name", name)
                 : Map.of("tenantId", tenantId.toString(), "name", name, "sku", sku);
-        var result = mockMvc.perform(post("/api/v1/core/productos")
+        var result = mockMvc.perform(post("/api/v1/core/productos").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(body)))
                 .andExpect(status().isOk())
@@ -41,7 +41,7 @@ class ProductoSkuIntegrationTest extends AbstractIntegrationTest {
         var body = sku == null
                 ? Map.of("tenantId", tenantId.toString(), "name", name)
                 : Map.of("tenantId", tenantId.toString(), "name", name, "sku", sku);
-        var result = mockMvc.perform(post("/api/v1/core/productos")
+        var result = mockMvc.perform(post("/api/v1/core/productos").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(body)))
                 .andExpect(status().isOk()).andReturn();
@@ -60,7 +60,7 @@ class ProductoSkuIntegrationTest extends AbstractIntegrationTest {
         assertThat(s3).isEqualTo("P-0003");
 
         var prodId2 = id2.split("\\|")[0];
-        mockMvc.perform(delete("/api/v1/core/productos/{id}?tenantId={tid}", prodId2, tenantId))
+        mockMvc.perform(delete("/api/v1/core/productos/{id}", prodId2).header("X-Tenant-Id", tenantId))
                 .andExpect(status().isNoContent());
 
         // verificar soft-delete: sigue en DB con is_active=false pero oculto por @Where
@@ -79,7 +79,7 @@ class ProductoSkuIntegrationTest extends AbstractIntegrationTest {
         var tenantId = UUID.randomUUID();
         createProduct(tenantId, "Manual1", null); // P-0001
 
-        mockMvc.perform(post("/api/v1/core/setup/{tenantId}/onboarding", tenantId)
+        mockMvc.perform(post("/api/v1/core/setup/onboarding").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("industry", "default"))))
                 .andExpect(status().isOk());
@@ -112,7 +112,7 @@ class ProductoSkuIntegrationTest extends AbstractIntegrationTest {
         var tenantId = UUID.randomUUID();
         createProduct(tenantId, "Prod1", "P-0001");
         var body = objectMapper.writeValueAsString(Map.of("tenantId", tenantId.toString(), "name", "ProdDup", "sku", "P-0001"));
-        mockMvc.perform(post("/api/v1/core/productos")
+        mockMvc.perform(post("/api/v1/core/productos").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isConflict())

@@ -76,7 +76,7 @@ class FacturaServiceImplTest {
         mockPresentaciones(List.of(presentacion));
 
         var item = new ItemFacturaRequest(productId, presentacion.getId(), null, new BigDecimal("10"), new BigDecimal("5.50"), BigDecimal.ZERO, null, null, null, null, null, null);
-        var request = new FacturaRequest(tenantId, proveedorId, null, LocalDate.of(2026, 6, 1),
+        var request = new FacturaRequest(proveedorId, null, LocalDate.of(2026, 6, 1),
                 "FACTURA", "EFECTIVO", null, BigDecimal.ZERO, null, List.of(item));
 
         var savedFactura = Factura.builder().id(UUID.randomUUID()).tenantId(tenantId).providerId(proveedorId)
@@ -93,7 +93,7 @@ class FacturaServiceImplTest {
                 BigDecimal.ZERO, "EFECTIVO", null, EstadoFactura.REGISTRADA, new BigDecimal("55.00"), BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("3.85"), List.of(itemResponse), null);
         when(mapper.toResponse(any(), anyList())).thenReturn(facturaResponse);
 
-        var result = service.createFactura(request);
+        var result = service.createFactura(tenantId, request);
 
         assertThat(result.invoiceNumber()).isEqualTo("F-PROV-2026-0001");
         assertThat(result.total()).isEqualByComparingTo(new BigDecimal("55.00"));
@@ -112,7 +112,7 @@ class FacturaServiceImplTest {
         mockPresentaciones(List.of(presentacion));
 
         var item = new ItemFacturaRequest(productId, presentacion.getId(), null, new BigDecimal("5"), new BigDecimal("20.00"), BigDecimal.ZERO, null, null, null, null, null, 0);
-        var request = new FacturaRequest(tenantId, proveedorId, null, LocalDate.of(2026, 6, 1),
+        var request = new FacturaRequest(proveedorId, null, LocalDate.of(2026, 6, 1),
                 "FACTURA", null, null, new BigDecimal("10.00"), null, List.of(item));
 
         var savedFactura = Factura.builder().id(UUID.randomUUID()).tenantId(tenantId)
@@ -125,7 +125,7 @@ class FacturaServiceImplTest {
             return new FacturaResponse(f.getId(), f.getTenantId(), f.getProviderId(), null, null, null, f.getInvoiceNumber(), f.getIssueDate(), f.getType(), f.getGlobalDiscount(), f.getPaymentMethod(), null, f.getStatus(), f.getTotal(), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, List.of(), null);
         });
 
-        var result = service.createFactura(request);
+        var result = service.createFactura(tenantId, request);
 
         assertThat(result.total()).isEqualByComparingTo(new BigDecimal("90.00"));
         assertThat(result.globalDiscount()).isEqualByComparingTo(new BigDecimal("10.00"));
@@ -147,7 +147,7 @@ class FacturaServiceImplTest {
                 new FacturaResponse(null, tenantId, proveedorId, null, null, null, null, null, null,
                         null, null, null, null, null, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, List.of(), null));
 
-        service.createFactura(new FacturaRequest(tenantId, proveedorId, null, LocalDate.of(2026, 6, 1),
+        service.createFactura(tenantId, new FacturaRequest(proveedorId, null, LocalDate.of(2026, 6, 1),
                 "FACTURA", null, null, BigDecimal.ZERO, null,
                 List.of(new ItemFacturaRequest(productId, presentacion.getId(), null, BigDecimal.ONE, BigDecimal.TEN, BigDecimal.ZERO, null, null, null, null, null, null))));
 
@@ -169,10 +169,10 @@ class FacturaServiceImplTest {
         mockPresentaciones(List.of(presentacion));
 
         var item = new ItemFacturaRequest(productId, presentacion.getId(), null, BigDecimal.ONE, BigDecimal.TEN, BigDecimal.ZERO, null, null, null, null, null, null);
-        var request = new FacturaRequest(tenantId, proveedorId, null, LocalDate.of(2026, 6, 1),
+        var request = new FacturaRequest(proveedorId, null, LocalDate.of(2026, 6, 1),
                 "FACTURA", null, null, BigDecimal.ZERO, null, List.of(item));
 
-        assertThatThrownBy(() -> service.createFactura(request))
+        assertThatThrownBy(() -> service.createFactura(tenantId, request))
                 .isInstanceOf(InvalidInputException.class)
                 .hasMessageContaining("does not belong to product");
     }
@@ -187,10 +187,10 @@ class FacturaServiceImplTest {
         when(facturaRepository.findMaxInvoiceNumber(eq(tenantId), anyString())).thenReturn(Optional.empty());
 
         var item = new ItemFacturaRequest(productId, null, null, BigDecimal.ONE, BigDecimal.TEN, BigDecimal.ZERO, null, null, null, null, null, null);
-        var request = new FacturaRequest(tenantId, proveedorId, null, LocalDate.of(2026, 6, 1),
+        var request = new FacturaRequest(proveedorId, null, LocalDate.of(2026, 6, 1),
                 "FACTURA", null, null, BigDecimal.ZERO, null, List.of(item));
 
-        assertThatThrownBy(() -> service.createFactura(request))
+        assertThatThrownBy(() -> service.createFactura(tenantId, request))
                 .isInstanceOf(InvalidInputException.class)
                 .hasMessageContaining("suelto");
     }
@@ -270,7 +270,7 @@ class FacturaServiceImplTest {
         var factura = Factura.builder().id(facturaId).tenantId(tenantId).status(EstadoFactura.REGISTRADA).items(List.of()).build();
         when(facturaRepository.findById(facturaId)).thenReturn(Optional.of(factura));
 
-        var request = new FacturaRequest(tenantId, UUID.randomUUID(), null, LocalDate.of(2026, 7, 1),
+        var request = new FacturaRequest(UUID.randomUUID(), null, LocalDate.of(2026, 7, 1),
                 "FACTURA", null, null, BigDecimal.ZERO, null, List.of());
 
         assertThatThrownBy(() -> service.updateFactura(facturaId, tenantId, request))
@@ -285,7 +285,7 @@ class FacturaServiceImplTest {
         var factura = Factura.builder().id(facturaId).tenantId(tenantId).status(EstadoFactura.PAGADA).build();
         when(facturaRepository.findById(facturaId)).thenReturn(Optional.of(factura));
 
-        var request = new FacturaRequest(tenantId, UUID.randomUUID(), null, LocalDate.of(2026, 7, 1),
+        var request = new FacturaRequest(UUID.randomUUID(), null, LocalDate.of(2026, 7, 1),
                 "FACTURA", null, null, BigDecimal.ZERO, null, List.of());
 
         assertThatThrownBy(() -> service.updateFactura(facturaId, tenantId, request))
@@ -309,7 +309,7 @@ class FacturaServiceImplTest {
         mockPresentaciones(List.of(presentacion));
 
         var item = new ItemFacturaRequest(productId, presentacion.getId(), null, new BigDecimal("10"), new BigDecimal("5.50"), BigDecimal.ZERO, null, null, null, null, null, null);
-        var request = new FacturaRequest(tenantId, proveedorId, null, LocalDate.of(2026, 7, 1),
+        var request = new FacturaRequest(proveedorId, null, LocalDate.of(2026, 7, 1),
                 "FACTURA", "EFECTIVO", null, BigDecimal.ZERO, null, List.of(item));
 
         when(mapper.toItemResponseList(anyList())).thenReturn(List.of());
@@ -357,10 +357,10 @@ class FacturaServiceImplTest {
                     null, "SALARIOS", f.getStatus(), f.getTotal(), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, List.of(), null);
         });
 
-        var request = new FacturaRequest(tenantId, null, colaboradorId, LocalDate.of(2026, 8, 1),
+        var request = new FacturaRequest(null, colaboradorId, LocalDate.of(2026, 8, 1),
                 "GASTO_OPERATIVO", null, "SALARIOS", null, new BigDecimal("150.00"), List.of());
 
-        var result = service.createFactura(request);
+        var result = service.createFactura(tenantId, request);
 
         var captor = ArgumentCaptor.forClass(Factura.class);
         verify(facturaRepository).save(captor.capture());
@@ -384,10 +384,10 @@ class FacturaServiceImplTest {
                     null, "SALARIOS", f.getStatus(), f.getTotal(), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, List.of(), null);
         });
 
-        var request = new FacturaRequest(tenantId, null, null, LocalDate.of(2026, 8, 1),
+        var request = new FacturaRequest(null, null, LocalDate.of(2026, 8, 1),
                 "GASTO_OPERATIVO", null, "SALARIOS", null, new BigDecimal("100.00"), List.of());
 
-        service.createFactura(request);
+        service.createFactura(tenantId, request);
 
         var captor = ArgumentCaptor.forClass(Factura.class);
         verify(facturaRepository).save(captor.capture());
@@ -411,7 +411,7 @@ class FacturaServiceImplTest {
                     null, null, null, null, null, null, f.getStatus(), null, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, List.of(), null);
         });
 
-        service.createFactura(new FacturaRequest(tenantId, null, colaboradorId, LocalDate.of(2026, 8, 1),
+        service.createFactura(tenantId, new FacturaRequest(null, colaboradorId, LocalDate.of(2026, 8, 1),
                 "GASTO_OPERATIVO", null, "SALARIOS", null, BigDecimal.TEN, List.of()));
 
         var captor = ArgumentCaptor.forClass(FacturaCreadaEvent.class);
@@ -425,10 +425,10 @@ class FacturaServiceImplTest {
         var fakeId = UUID.randomUUID();
         when(collaboradorRepository.findById(fakeId)).thenReturn(Optional.empty());
 
-        var request = new FacturaRequest(tenantId, null, fakeId, LocalDate.of(2026, 8, 1),
+        var request = new FacturaRequest(null, fakeId, LocalDate.of(2026, 8, 1),
                 "GASTO_OPERATIVO", null, "SALARIOS", null, BigDecimal.TEN, List.of());
 
-        assertThatThrownBy(() -> service.createFactura(request))
+        assertThatThrownBy(() -> service.createFactura(tenantId, request))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessageContaining("Colaborador not found");
     }
@@ -441,10 +441,10 @@ class FacturaServiceImplTest {
         var colaborador = Collaborador.builder().id(colaboradorId).tenantId(otherTenant).nombre("Otro").build();
         when(collaboradorRepository.findById(colaboradorId)).thenReturn(Optional.of(colaborador));
 
-        var request = new FacturaRequest(tenantId, null, colaboradorId, LocalDate.of(2026, 8, 1),
+        var request = new FacturaRequest(null, colaboradorId, LocalDate.of(2026, 8, 1),
                 "GASTO_OPERATIVO", null, "SALARIOS", null, BigDecimal.TEN, List.of());
 
-        assertThatThrownBy(() -> service.createFactura(request))
+        assertThatThrownBy(() -> service.createFactura(tenantId, request))
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessageContaining("Colaborador not found");
     }
@@ -469,7 +469,7 @@ class FacturaServiceImplTest {
                     null, "SALARIOS", f.getStatus(), f.getTotal(), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, List.of(), null);
         });
 
-        var request = new FacturaRequest(tenantId, null, colaboradorId, LocalDate.of(2026, 8, 1),
+        var request = new FacturaRequest(null, colaboradorId, LocalDate.of(2026, 8, 1),
                 "GASTO_OPERATIVO", null, "SALARIOS", null, new BigDecimal("200.00"), List.of());
 
         service.updateFactura(facturaId, tenantId, request);
@@ -499,7 +499,7 @@ class FacturaServiceImplTest {
                     null, "SALARIOS", f.getStatus(), f.getTotal(), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, List.of(), null);
         });
 
-        var request = new FacturaRequest(tenantId, null, null, LocalDate.of(2026, 8, 1),
+        var request = new FacturaRequest(null, null, LocalDate.of(2026, 8, 1),
                 "GASTO_OPERATIVO", null, "SALARIOS", null, new BigDecimal("100.00"), List.of());
 
         service.updateFactura(facturaId, tenantId, request);

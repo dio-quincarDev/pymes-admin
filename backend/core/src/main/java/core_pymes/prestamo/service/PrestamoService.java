@@ -14,7 +14,7 @@ public interface PrestamoService {
 
     PrestamoResponse findById(UUID id, UUID tenantId);
 
-    PrestamoResponse create(PrestamoRequest request);
+    PrestamoResponse create(UUID tenantId, PrestamoRequest request);
 
     PrestamoResponse update(UUID id, UUID tenantId, PrestamoRequest request);
 

@@ -17,12 +17,12 @@ public interface MetricasApi {
 
     @Operation(summary = "Get financial metrics for a tenant and period")
     @GetMapping("/consultar")
-    ResponseEntity<MetricasResponse> consultar(@RequestParam UUID tenantId,
+    ResponseEntity<MetricasResponse> consultar(@RequestHeader("X-Tenant-Id") UUID tenantId,
                                                 @RequestParam(required = false) String periodo);
 
     @Operation(summary = "Recalculate financial metrics for a period")
     @PostMapping("/recalcular")
     @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
-    ResponseEntity<MetricasResponse> recalcular(@RequestParam UUID tenantId,
+    ResponseEntity<MetricasResponse> recalcular(@RequestHeader("X-Tenant-Id") UUID tenantId,
                                                   @RequestParam String periodo);
 }

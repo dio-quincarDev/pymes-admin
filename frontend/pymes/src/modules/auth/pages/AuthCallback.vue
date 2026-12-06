@@ -76,7 +76,7 @@ onMounted(async () => {
       const tenantId = authStore.user?.tenantId;
       if (tenantId) {
         try {
-          const { data: setup } = await setupService.get(tenantId);
+          const { data: setup } = await setupService.get();
           if (!setup.onboardingCompleted) {
             clearInterval(rotateMessage);
             void router.push('/onboarding');

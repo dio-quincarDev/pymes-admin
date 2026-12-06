@@ -19,25 +19,25 @@ public interface ProveedorApi {
 
     @Operation(summary = "List all providers for a tenant")
     @GetMapping
-    ResponseEntity<List<ProveedorResponse>> findAll(@RequestParam UUID tenantId);
+    ResponseEntity<List<ProveedorResponse>> findAll(@RequestHeader("X-Tenant-Id") UUID tenantId);
 
     @Operation(summary = "Get provider by ID")
     @GetMapping("/{id}")
-    ResponseEntity<ProveedorResponse> findById(@PathVariable UUID id, @RequestParam UUID tenantId);
+    ResponseEntity<ProveedorResponse> findById(@PathVariable UUID id, @RequestHeader("X-Tenant-Id") UUID tenantId);
 
     @Operation(summary = "Create a provider")
     @PostMapping
     @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
-    ResponseEntity<ProveedorResponse> create(@Valid @RequestBody ProveedorRequest request);
+    ResponseEntity<ProveedorResponse> create(@RequestHeader("X-Tenant-Id") UUID tenantId, @Valid @RequestBody ProveedorRequest request);
 
     @Operation(summary = "Update a provider")
     @PutMapping("/{id}")
     @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
-    ResponseEntity<ProveedorResponse> update(@PathVariable UUID id, @RequestParam UUID tenantId,
+    ResponseEntity<ProveedorResponse> update(@PathVariable UUID id, @RequestHeader("X-Tenant-Id") UUID tenantId,
                                              @Valid @RequestBody ProveedorRequest request);
 
     @Operation(summary = "Delete a provider")
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
-    ResponseEntity<Void> delete(@PathVariable UUID id, @RequestParam UUID tenantId);
+    ResponseEntity<Void> delete(@PathVariable UUID id, @RequestHeader("X-Tenant-Id") UUID tenantId);
 }

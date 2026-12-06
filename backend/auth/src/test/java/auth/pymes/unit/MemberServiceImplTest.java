@@ -8,6 +8,7 @@ import auth.pymes.common.models.entities.UserTenant;
 import auth.pymes.common.models.enums.AuthProvider;
 import auth.pymes.common.models.enums.RoleName;
 import auth.pymes.common.models.mappers.UserMapper;
+import auth.pymes.repositories.RefreshTokenRepository;
 import auth.pymes.repositories.TenantRepository;
 import auth.pymes.repositories.UserEntityRepository;
 import auth.pymes.repositories.UserTenantRepository;
@@ -41,6 +42,8 @@ public class MemberServiceImplTest {
     private TenantRepository tenantRepository;
     @Mock
     private UserTenantRepository userTenantRepository;
+    @Mock
+    private RefreshTokenRepository refreshTokenRepository;
     @Mock
     private UserMapper userMapper;
     @Mock

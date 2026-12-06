@@ -49,6 +49,14 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void noResourceFound_returns404Not500() {
+        var ex = new org.springframework.web.servlet.resource.NoResourceFoundException(
+                org.springframework.http.HttpMethod.GET, "/api/test");
+        var response = handler.handleNoResourceFound(ex, request);
+        assertResponse(response, HttpStatus.NOT_FOUND, "RES404", "Resource not found", 404);
+    }
+
+    @Test
     void invalidInput_returns400() {
         var ex = new InvalidInputException("bad input");
         var response = handler.handleInvalidInput(ex, request);
