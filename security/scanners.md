@@ -3,7 +3,8 @@
 Dos escáneres complementarios corren en `.github/workflows/ci.yml` sobre cada push a
 `feature/**`, `develop` y `main`, y en cada PR a `develop`/`main`. Semgrep sigue siendo
 **informativo**; Trivy mantiene el reporte informativo del repo completo y, además, **bloquea**
-el merge si aparece un hallazgo HIGH/CRITICAL nuevo en `backend/`.
+el merge si aparece un hallazgo HIGH/CRITICAL nuevo en las **dependencias directas** de
+`backend/` (ver *Limitaciones*).
 
 ## Qué corre
 
@@ -25,7 +26,9 @@ el merge si aparece un hallazgo HIGH/CRITICAL nuevo en `backend/`.
   falla el job.
 - Resultado en el artefacto `trivy-sarif`.
 - Un segundo paso `Gate backend (bloqueante)` escanea solo `backend/` con `exit-code: '1'`
-  e `ignore-unfixed: true`: un CVE sin versión corregida no frena un deploy.
+  e `ignore-unfixed: true`: un CVE sin versión corregida no frena un deploy. Sin caché Maven,
+  Trivy solo resuelve dependencias directas: ese es el alcance real del gate (la limitación
+  aplica solo a `vuln`; `misconfig` revisa todos los Dockerfiles).
 - `.trivyignore` en la raíz lista las excepciones aceptadas con su justificación; el gate la
   aplica vía `trivyignores`. El paso informativo sigue reportando el repo completo (npm y
   `docker-compose*.yml` incluidos), así que el SARIF no pierde visibilidad.
@@ -49,7 +52,7 @@ semgrep scan --config=p/java --config=p/security-audit backend/
 docker run --rm -v "$PWD:/src" aquasec/trivy:latest fs /src \
   --scanners vuln,misconfig --severity HIGH,CRITICAL
 
-# Reproducir el gate (debe salir 0 con la linea base actual)
+# Reproducir el gate (sin montar ~/.m2, igual que CI: deps directas)
 docker run --rm -v "$PWD:/src" aquasec/trivy:latest fs /src/backend \
   --scanners vuln,misconfig --severity HIGH,CRITICAL --ignore-unfixed \
   --ignorefile /src/.trivyignore --exit-code 1
@@ -58,7 +61,8 @@ docker run --rm -v "$PWD:/src" aquasec/trivy:latest fs /src/backend \
 ## Línea base (2026-12-05)
 
 Primera corrida sobre `feature/security-scanners`: **2 hallazgos de Semgrep y 36 de Trivy**
-(HIGH/CRITICAL).
+(HIGH/CRITICAL). El runner no tenía caché Maven, así que Trivy solo resolvió dependencias
+directas; con `~/.m2` local, el árbol completo da ~196.
 
 ### Semgrep: 2 falsos positivos
 
@@ -67,7 +71,7 @@ Primera corrida sobre `feature/security-scanners`: **2 hallazgos de Semgrep y 36
 - `no-direct-response-writer` en `IdempotencyFilter`: escribe un JSON cacheado previamente,
   no contenido del usuario → no es XSS.
 
-### Trivy: 36, clasificados por riesgo real
+### Trivy: 36 (deps directas), clasificados por riesgo real
 
 - **Grave, corregido:** JasperReports 7.0.4 → CVE-2026-6009 (deserialización → RCE).
   Bump a 7.0.7.
@@ -90,9 +94,11 @@ fallback `tenantId` del `IdempotencyFilter` (código fósil del flujo OAuth prev
    `prestamo.service.ts`, `producto.service.ts`): el backend ya lo ignora, pero un store
    desincronizado provoca un 403 "Tenant ID mismatch".
 2. ~~Trivy bloqueante solo para backend, con `ignore-unfixed: true`~~ → cerrado: gate de
-   backend con `.trivyignore` justificado (ver *Qué corre*).
+   backend con `.trivyignore` justificado (ver *Qué corre*), limitado a deps directas.
 3. Lote de dependencias npm.
 4. Bump del parent Spring Boot en auth y gateway (PR propio).
+5. SCA completo: cachear `~/.m2` + `dependency:go-offline` en el job Trivy, re-baseline
+   (~196) y bumps de parents; recién entonces el gate cubre el árbol completo.
 
 No son un laboratorio: son mantenimiento de la Fase 2 y se cierran como commits o PRs normales.
 
@@ -125,4 +131,5 @@ La decisión se toma con la línea base, no antes:
   destapa el árbol completo y exige antes el bump de parents de auth y gateway.
 - Lo que sigue siendo informativo (Semgrep y el reporte completo de Trivy) no implica
   ausencia de hallazgos: un CI verde no exime de mirar los artefactos. El gate de backend
-  sí garantiza que no entre un HIGH/CRITICAL nuevo sin justificar en `.trivyignore`.
+  garantiza que no entre un HIGH/CRITICAL nuevo sin justificar en `.trivyignore` **solo
+  sobre las dependencias directas** que Trivy resuelve.

@@ -15,7 +15,7 @@ por dentro y dejar un rastro reproducible de cada hallazgo.
 | 1 — Aislamiento multi-tenant | [`audit-tenant-isolation.md`](audit-tenant-isolation.md) | Cerrado (5 hallazgos) |
 | 2 — Lógica de negocio | `audit-business-logic.md` | Pendiente |
 | 3 — Threat model | `threat-model-*.md` | Pendiente |
-| Fase 2 — Escáneres en CI | [`scanners.md`](scanners.md) | Semgrep informativo · Trivy: backend bloqueante |
+| Fase 2 — Escáneres en CI | [`scanners.md`](scanners.md) | Semgrep informativo · Trivy backend bloqueante (deps directas) |
 
 Hallazgos del Lab 1:
 
