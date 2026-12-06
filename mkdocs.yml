@@ -78,6 +78,7 @@ nav:
   - Seguridad:
       - Política: SECURITY.md
       - Auditoría multi-tenant (Lab 1): security/audit-tenant-isolation.md
+      - Auditoría lógica de negocio (Lab 2): security/audit-business-logic.md
       - Índice de hallazgos: security/README.md
       - Escáneres en CI: security/scanners.md
       - Hallazgos:

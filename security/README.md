@@ -13,7 +13,7 @@ por dentro y dejar un rastro reproducible de cada hallazgo.
 | Lab | Entregable | Estado |
 |---|---|---|
 | 1 — Aislamiento multi-tenant | [`audit-tenant-isolation.md`](audit-tenant-isolation.md) | Cerrado (5 hallazgos) |
-| 2 — Lógica de negocio | `audit-business-logic.md` | En curso (DS-031 cerrado) |
+| 2 — Lógica de negocio | [`audit-business-logic.md`](audit-business-logic.md) | En curso (DS-031 cerrado; 6 de DEXA abiertos) |
 | 3 — Threat model | `threat-model-*.md` | Pendiente |
 | Fase 2 — Escáneres en CI | [`scanners.md`](scanners.md) | Semgrep informativo · Trivy backend bloqueante (deps directas) |
 
