@@ -13,7 +13,7 @@ por dentro y dejar un rastro reproducible de cada hallazgo.
 | Lab | Entregable | Estado |
 |---|---|---|
 | 1 — Aislamiento multi-tenant | [`audit-tenant-isolation.md`](audit-tenant-isolation.md) | Cerrado (5 hallazgos) |
-| 2 — Lógica de negocio | `audit-business-logic.md` | Pendiente |
+| 2 — Lógica de negocio | `audit-business-logic.md` | En curso (DS-031 cerrado) |
 | 3 — Threat model | `threat-model-*.md` | Pendiente |
 | Fase 2 — Escáneres en CI | [`scanners.md`](scanners.md) | Semgrep informativo · Trivy backend bloqueante (deps directas) |
 
@@ -26,6 +26,12 @@ Hallazgos del Lab 1:
 | [DS-003](findings/DS-003.md) | La caché se salta la comprobación de pertenencia | Cerrado (2026-12-05) |
 | [DS-005](findings/DS-005.md) | Suspender/expulsar no corta las sesiones | Cerrado (2026-12-05) |
 | [DS-007](findings/DS-007.md) | Cualquier OWNER dispara los reportes de todo el sistema | Cerrado (2026-12-05) |
+
+Hallazgos del Lab 2:
+
+| # | Hallazgo | Estado dinámico |
+|---|---|---|
+| [DS-031](findings/DS-031.md) | El filtro de idempotencia nunca se registró: los POST duplicados pasan | Cerrado con límite (2026-12-06) |
 
 ## Cómo reproducir
 
