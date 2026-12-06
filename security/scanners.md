@@ -44,6 +44,46 @@ docker run --rm -v "$PWD:/src" aquasec/trivy:latest fs /src \
   --scanners vuln,misconfig --severity HIGH,CRITICAL
 ```
 
+## Línea base (2026-12-05)
+
+Primera corrida sobre `feature/security-scanners`: **2 hallazgos de Semgrep y 36 de Trivy**
+(HIGH/CRITICAL).
+
+### Semgrep: 2 falsos positivos
+
+- `http-response-splitting` en `OAuth2IntentCookieFilter`: el valor de la cookie viene del
+  request, pero Tomcat rechaza CRLF en headers → no explotable.
+- `no-direct-response-writer` en `IdempotencyFilter`: escribe un JSON cacheado previamente,
+  no contenido del usuario → no es XSS.
+
+### Trivy: 36, clasificados por riesgo real
+
+- **Grave, corregido:** JasperReports 7.0.4 → CVE-2026-6009 (deserialización → RCE).
+  Bump a 7.0.7.
+- **Medio, corregido:** pgjdbc 42.7.5 (auth) y 42.7.10 (core) → CVE-2026-54291 (downgrade de
+  la autenticación SCRAM). Bump a 42.7.12.
+- **Bajo, pendiente:** Spring Boot actuator (auth 3.4.3, gateway 3.3.10) →
+  CVE-2026-22731/22733 (bypass en endpoints de health). Solo se exponen
+  `health,info,prometheus` y los puertos no son públicos. El fix implica subir el parent a
+  3.5.x: PR propio por el riesgo de regresión en Spring Security.
+- **~25 npm, pendiente:** axios, vue-i18n, Quasar SSR, picomatch, form-data. La mayoría aplica
+  a SSR o al proxy de desarrollo, que este SPA/PWA no usa; el prototype pollution de axios sí
+  llega al bundle. Lote de `npm audit` pendiente.
+
+Los fixes de JasperReports y pgjdbc se aplicaron en `07d1b41`, junto con el borrado del
+fallback `tenantId` del `IdempotencyFilter` (código fósil del flujo OAuth previo al Lab 1).
+
+### Pendientes que salieron de la línea base
+
+1. Quitar `?tenantId=` de los tres POST del frontend (`factura.service.ts`,
+   `prestamo.service.ts`, `producto.service.ts`): el backend ya lo ignora, pero un store
+   desincronizado provoca un 403 "Tenant ID mismatch".
+2. Trivy bloqueante solo para backend, con `ignore-unfixed: true` (ver criterio abajo).
+3. Lote de dependencias npm.
+4. Bump del parent Spring Boot en auth y gateway (PR propio).
+
+No son un laboratorio: son mantenimiento de la Fase 2 y se cierran como commits o PRs normales.
+
 ## Criterio para pasar a bloqueante
 
 La decisión se toma con la línea base, no antes:
