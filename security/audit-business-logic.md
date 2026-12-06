@@ -18,7 +18,7 @@ el Lab 1.
 
 | # | Hallazgo (DEXA) | Severidad | Área | Estado dinámico |
 |---|---|---|---|---|
-| DS-004 | Una invitación verifica un correo distinto al destinatario | Alta | Registro e identidad | Abierto |
+| [DS-004](findings/DS-004.md) | Una invitación verifica un correo distinto al destinatario | Alta | Registro e identidad | Cerrado (2026-12-06) |
 | DS-008 | La idempotencia se reserva después de ejecutar la operación | Alta | Concurrencia y duplicados | Abierto |
 | DS-009 | Un pago de préstamo cancela capital sin desembolso equivalente | Alta | Integridad financiera | Abierto |
 | DS-010 | Pagos válidos concurrentes pierden parte de la reducción del saldo | Alta | Concurrencia financiera | Abierto |

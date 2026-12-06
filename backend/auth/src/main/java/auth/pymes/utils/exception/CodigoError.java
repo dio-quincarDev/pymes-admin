@@ -53,6 +53,7 @@ public enum CodigoError {
     INVITATION_EXPIRED("INV002", "Invitation has expired", HttpStatus.BAD_REQUEST),
     INVITATION_ALREADY_ACCEPTED("INV003", "Invitation has already been accepted", HttpStatus.CONFLICT),
     EMAIL_ALREADY_INVITED("INV004", "Email {0} has already been invited to this tenant", HttpStatus.CONFLICT),
+    INVITATION_EMAIL_MISMATCH("INV005", "Registration email must match the invitation email", HttpStatus.BAD_REQUEST),
 
     // ==================== EMAIL VERIFICATION (VER) ====================
     EMAIL_NOT_VERIFIED("VER001", "Email address has not been verified. Please check your inbox for a verification link", HttpStatus.FORBIDDEN),

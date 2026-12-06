@@ -273,4 +273,38 @@ class InvitationServiceIntegrationTest extends AbstractIntegrationTest {
                         .content(objectMapper.writeValueAsString(registerRequest)))
                 .andExpect(status().isBadRequest());
     }
+
+    @Test
+    @DisplayName("POST /{token}/register — email distinto al invitado → 400, sin usuario ni consumo (DS-004)")
+    void registerAndAccept_EmailMismatch() throws Exception {
+        String token = createInvitationAndGetToken(targetEmail, RoleName.VIEWER);
+        String otherEmail = "int-other-" + uniqueId + "@test.com";
+
+        InvitationRegisterRequest registerRequest = new InvitationRegisterRequest("Intruder", otherEmail, "MemberPass123!");
+        mockMvc.perform(post(TestApiPaths.invitationsTokenRegister(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(registerRequest)))
+                .andExpect(status().isBadRequest());
+
+        // La identidad no verificada no se crea y la invitación no se consume (DS-004)
+        Integer users = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM users WHERE email = ?", Integer.class, otherEmail);
+        org.assertj.core.api.Assertions.assertThat(users).isZero();
+        String acceptedAt = jdbcTemplate.queryForObject(
+                "SELECT accepted_at::text FROM invitations WHERE token = ?", String.class, token);
+        org.assertj.core.api.Assertions.assertThat(acceptedAt).isNull();
+    }
+
+    @Test
+    @DisplayName("POST /{token}/register — mismo correo en mayúsculas → 200 (normalización, DS-004)")
+    void registerAndAccept_EmailCaseInsensitive() throws Exception {
+        String token = createInvitationAndGetToken(targetEmail, RoleName.VIEWER);
+
+        InvitationRegisterRequest registerRequest = new InvitationRegisterRequest("Case User", targetEmail.toUpperCase(), "MemberPass123!");
+        mockMvc.perform(post(TestApiPaths.invitationsTokenRegister(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(registerRequest)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.user.email").value(targetEmail.toLowerCase()));
+    }
 }

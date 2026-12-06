@@ -32,6 +32,7 @@ Hallazgos del Lab 2:
 | # | Hallazgo | Estado dinámico |
 |---|---|---|
 | [DS-031](findings/DS-031.md) | El filtro de idempotencia nunca se registró: los POST duplicados pasan | Cerrado con límite (2026-12-06) |
+| [DS-004](findings/DS-004.md) | Una invitación verifica un correo distinto al destinatario | Cerrado (2026-12-06) |
 
 ## Cómo reproducir
 

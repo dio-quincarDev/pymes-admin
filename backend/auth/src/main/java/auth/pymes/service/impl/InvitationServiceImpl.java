@@ -86,6 +86,12 @@ public class InvitationServiceImpl implements InvitationService {
             throw new InvalidInputException(INVITATION_EXPIRED);
         }
 
+        // DS-004: la invitación pertenece a un correo; registrar otro crea una identidad
+        // no verificada con el aval de una invitación ajena.
+        if (!request.email().toLowerCase().equals(invitation.getEmail().toLowerCase())) {
+            throw new InvalidInputException(INVITATION_EMAIL_MISMATCH);
+        }
+
         if (userRepository.existsByEmail(request.email())) {
             throw new DuplicateResourceException(USER_ALREADY_EXISTS, request.email());
         }
