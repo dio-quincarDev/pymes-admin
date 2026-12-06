@@ -1,0 +1,8 @@
+# CVE-2026-22731 / CVE-2026-22733: bypass en endpoints de actuator
+# (auth Boot 3.4.3, gateway Boot 3.3.10; core ya esta en 3.5.14 y no aparece).
+# Aceptado: solo se exponen health,info,prometheus y los puertos de servicio no son
+# publicos (solo 22/80/443 via Caddy).
+# Fix real: bump del parent Boot. Auth es una linea (3.4.3 -> 3.5.x); gateway pide
+# ademas Spring Cloud 2023.0.1 -> 2025.x. Borrar estas dos lineas al subir los parents.
+CVE-2026-22731
+CVE-2026-22733

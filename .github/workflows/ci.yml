@@ -128,7 +128,7 @@ jobs:
           retention-days: 7
 
   trivy:
-    name: Trivy (informativo)
+    name: Trivy (informativo + gate backend)
     runs-on: ubuntu-latest
     needs: security-check
     permissions:
@@ -150,6 +150,18 @@ jobs:
           output: trivy.sarif
           exit-code: '0'
           limit-severities-for-sarif: true
+
+      - name: Gate backend (bloqueante)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: backend
+          scanners: vuln,misconfig
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          trivyignores: .trivyignore
+          exit-code: '1'
+          skip-setup-trivy: true
 
       - name: Resumen
         if: always()
