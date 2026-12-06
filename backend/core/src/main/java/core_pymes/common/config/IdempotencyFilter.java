@@ -6,7 +6,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.core.annotation.Order;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
@@ -20,10 +19,12 @@ import java.time.Duration;
  * ponytail: 1 filtro, Redis SET NX 6h, replay respuesta — sin tabla nueva, sin lib nueva.
  * Reuse StringRedisTemplate ya inyectado (mismo que RecomputeDebounceService).
  * Cel: replay 6h, si necesitas 30d audit migrar a tabla PG idempotency_keys.
+ * DS-031: @ConditionalOnBean en un @Component se evalúa antes de la auto-configuración y
+ * nunca matchea (mismo caso que documentó CacheConfig). Redis es obligatorio en core: si
+ * falta, que reviente el arranque, no que el filtro desaparezca en silencio.
  */
 @Component
 @Order(0)
-@ConditionalOnBean(StringRedisTemplate.class)
 @RequiredArgsConstructor
 @Slf4j
 public class IdempotencyFilter extends OncePerRequestFilter {

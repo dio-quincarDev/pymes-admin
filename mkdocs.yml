@@ -86,6 +86,7 @@ nav:
           - DS-003 — Caché sin tenant: security/findings/DS-003.md
           - DS-005 — Sesiones tras suspender: security/findings/DS-005.md
           - DS-007 — Reportes globales: security/findings/DS-007.md
+          - DS-031 — Idempotencia inerte: security/findings/DS-031.md
   - Guías:
       - Usuario: docs/guides/user-guide.md
       - Administración: docs/guides/admin-guide.md
