@@ -22,8 +22,8 @@ export const productoService = {
   remove(id: string, tenantId: string) {
     return api.delete(`/core/productos/${id}`, { params: { tenantId } })
   },
-  addPresentation(productId: string, data: PresentacionRequest, tenantId: string) {
-    return api.post<Presentacion>(`/core/productos/${productId}/presentaciones`, data, { params: { tenantId } })
+  addPresentation(productId: string, data: PresentacionRequest) {
+    return api.post<Presentacion>(`/core/productos/${productId}/presentaciones`, data)
   },
   removePresentation(id: string, tenantId: string) {
     return api.delete(`/core/productos/presentaciones/${id}`, { params: { tenantId } })
