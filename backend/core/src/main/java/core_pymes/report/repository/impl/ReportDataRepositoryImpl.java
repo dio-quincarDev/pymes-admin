@@ -140,7 +140,7 @@ public class ReportDataRepositoryImpl implements ReportDataRepository {
                         rs.getString("nombre"), rs.getBigDecimal("total"), rs.getLong("facturas")),
                 tenantId, from, to);
 
-        List<ReportData.MetodoTotal> ingresosPorMetodo = jdbc.query(
+        List<ReportData.MetodoTotal> ingresosPorMetodo = conSinMetodo(ingresos, jdbc.query(
                 """
                 SELECT dsp.metodo, SUM(dsp.monto) AS total
                 FROM core.daily_sale_payments dsp
@@ -151,7 +151,7 @@ public class ReportDataRepositoryImpl implements ReportDataRepository {
                 """,
                 (rs, row) -> new ReportData.MetodoTotal(
                         rs.getString("metodo"), rs.getBigDecimal("total")),
-                tenantId, from, to);
+                tenantId, from, to));
 
         List<ReportData.MetodoTotal> egresosPorMetodo = jdbc.query(
                 """
@@ -318,7 +318,7 @@ public class ReportDataRepositoryImpl implements ReportDataRepository {
                 + ((Number) prevGastos.get("n")).longValue();
         BigDecimal prevIngresos = (BigDecimal) prevVentas.get("total");
 
-        List<ReportData.MetodoTotal> ingresosPorMetodo = jdbc.query(
+        List<ReportData.MetodoTotal> ingresosPorMetodo = conSinMetodo(ingresos, jdbc.query(
                 """
                 SELECT dsp.metodo, SUM(dsp.monto) AS total
                 FROM core.daily_sale_payments dsp
@@ -329,7 +329,7 @@ public class ReportDataRepositoryImpl implements ReportDataRepository {
                 """,
                 (rs, row) -> new ReportData.MetodoTotal(
                         rs.getString("metodo"), rs.getBigDecimal("total")),
-                tenantId, desde, hasta);
+                tenantId, desde, hasta));
 
         List<ReportData.MetodoTotal> egresosPorMetodo = jdbc.query(
                 """
@@ -404,6 +404,19 @@ public class ReportDataRepositoryImpl implements ReportDataRepository {
             recuperado = recuperado.add(RetornoInversion.aporte(capital, neto, ingresos));
         }
         return recuperado.min(capital);
+    }
+
+    // el PDF promete "incluye ventas sin desglose": sin esta fila el total por metodo queda corto
+    static List<ReportData.MetodoTotal> conSinMetodo(BigDecimal ingresos, List<ReportData.MetodoTotal> metodos) {
+        BigDecimal sumado = metodos.stream().map(ReportData.MetodoTotal::total)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal faltante = ingresos.subtract(sumado);
+        if (faltante.compareTo(new BigDecimal("0.005")) <= 0) {
+            return metodos;
+        }
+        List<ReportData.MetodoTotal> out = new ArrayList<>(metodos);
+        out.add(new ReportData.MetodoTotal("Sin método", faltante));
+        return out;
     }
 
     private static BigDecimal valor(MesFacturas mes) {

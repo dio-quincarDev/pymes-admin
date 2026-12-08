@@ -50,7 +50,8 @@ class AnalyticsServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        service = spy(new AnalyticsServiceImpl(jdbc, repository, objectMapper, metricasService, metricasRepository, productoRepository, patrimonioRepository, prestamoRepository));
+        service = spy(new AnalyticsServiceImpl(jdbc, repository, objectMapper, metricasService, metricasRepository,
+                productoRepository, patrimonioRepository, prestamoRepository));
     }
 
     @Test

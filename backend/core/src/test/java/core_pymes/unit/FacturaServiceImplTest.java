@@ -199,7 +199,8 @@ class FacturaServiceImplTest {
     void pagarFactura_whenRegistered_marksAsPaid() {
         var tenantId = UUID.randomUUID();
         var facturaId = UUID.randomUUID();
-        var factura = Factura.builder().id(facturaId).tenantId(tenantId).status(EstadoFactura.REGISTRADA).items(List.of()).build();
+        var factura = Factura.builder().id(facturaId).tenantId(tenantId).status(EstadoFactura.REGISTRADA)
+                .total(new BigDecimal("55.00")).items(List.of()).build();
         when(facturaRepository.findById(facturaId)).thenReturn(Optional.of(factura));
         when(facturaRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         when(mapper.toItemResponseList(anyList())).thenReturn(List.of());

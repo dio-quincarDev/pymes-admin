@@ -12,6 +12,8 @@ import auth.pymes.repositories.UserTenantRepository;
 import auth.pymes.service.AuditService;
 import auth.pymes.service.JwtService;
 import auth.pymes.service.OAuth2IntentService;
+import auth.pymes.service.TenantService;
+import auth.pymes.utils.exception.auth.AuthApiException;
 import auth.pymes.utils.exception.custom.ResourceNotFoundException;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
@@ -53,6 +55,7 @@ public class OAuth2AuthenticationSuccessHandler extends SimpleUrlAuthenticationS
     private final UserTenantRepository userTenantRepository;
     private final TenantRepository tenantRepository;
     private final OAuth2IntentService oauth2IntentService;
+    private final TenantService tenantService;
     private final RedisTemplate<String, Object> redisTemplate;
     private final AuditService auditService;
 
@@ -91,31 +94,21 @@ public class OAuth2AuthenticationSuccessHandler extends SimpleUrlAuthenticationS
                 OAuth2IntentRequest intent = intentOpt.get();
                 log.info("Procesando intent para empresa nueva: {}", intent.companyName());
 
-                if (tenantRepository.findBySlug(intent.companySlug()).isPresent()) {
-                    log.warn("Tenant {} ya existe, redirigiendo con error TNT003", intent.companySlug());
+                Tenant tenant;
+                try {
+                    // DS-030: la única puerta de creación FREE valida cupo OWNER y slug; el redirect
+                    // flow no puede lanzar al cliente, así que traduce AuthApiException a ?error=
+                    tenant = tenantService.createFreeTenantForOwner(
+                            user.getId(), intent.companyName(), intent.companySlug(), null);
+                } catch (AuthApiException e) {
+                    log.warn("Creación de tenant FREE rechazada para {}: {} ({}), redirigiendo con error",
+                            email, e.getMessage(), e.getCodigo());
                     oauth2IntentService.deleteIntent(intentId);
                     clearIntentCookie(request, response);
-                    String errorUrl = frontendUrl + "/#/auth/callback?error=TNT003";
+                    String errorUrl = frontendUrl + "/#/auth/callback?error=" + e.getCodigo();
                     getRedirectStrategy().sendRedirect(request, response, errorUrl);
                     return;
                 }
-
-                Tenant tenant = Tenant.builder()
-                        .name(intent.companyName())
-                        .slug(intent.companySlug())
-                        .plan(PlanName.FREE)
-                        .isActive(true)
-                        .build();
-                tenant = tenantRepository.save(tenant);
-
-                UserTenant userTenant = UserTenant.builder()
-                        .userId(user.getId())
-                        .tenantId(tenant.getId())
-                        .role(RoleName.OWNER)
-                        .isActive(true)
-                        .acceptedAt(ZonedDateTime.now())
-                        .build();
-                userTenantRepository.save(userTenant);
 
                 activeTenantId = tenant.getId();
                 role = RoleName.OWNER.name();

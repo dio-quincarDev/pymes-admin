@@ -107,6 +107,7 @@ public class TenantServiceImplTest {
         when(auth.getPrincipal()).thenReturn(user);
 
         when(userRepository.findByEmail(email)).thenReturn(Optional.of(user));
+        when(userRepository.findByIdForUpdate(user.getId())).thenReturn(Optional.of(user));
         when(userTenantRepository.countByUserIdAndRole(user.getId(), RoleName.OWNER)).thenReturn(0L);
         when(tenantRepository.existsBySlug("new-space")).thenReturn(false);
 
@@ -121,7 +122,8 @@ public class TenantServiceImplTest {
 
         // Assert
         assertThat(response.name()).isEqualTo("New Space");
-        verify(tenantRepository).save(any(Tenant.class));
+        // FREE = owner + 1 (regla de producto)
+        verify(tenantRepository).save(argThat(t -> t.getMaxUsers() == 2));
     }
 
     @Test
@@ -168,6 +170,7 @@ public class TenantServiceImplTest {
         when(auth.getPrincipal()).thenReturn(user);
 
         when(userRepository.findByEmail(user.getEmail())).thenReturn(Optional.of(user));
+        when(userRepository.findByIdForUpdate(user.getId())).thenReturn(Optional.of(user));
         when(userTenantRepository.countByUserIdAndRole(user.getId(), RoleName.OWNER)).thenReturn(1L);
 
         CreateTenantRequest request = new CreateTenantRequest("Too Many", "too-many", "TECH");

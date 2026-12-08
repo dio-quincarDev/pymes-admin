@@ -2,22 +2,28 @@
 
 > Para desplegar, monitorear y recuperar el servicio. Antes de tocar secretos o
 > workflows, lee la [guía de administración](admin-guide.md).
+> **Entorno activo: staging (`develop`)**. Producción es Planned.
+> Última verificación: 2026-12-08.
 
 ## Puertos y red
 
 | Servicio | Puerto | Expuesto a internet |
 |----------|--------|---------------------|
-| Gateway | 8080 | No (Caddy proxy) |
+| Gateway | 8080 | No (borde HTTP) |
 | Auth | 8081 | No |
 | Core | 8082 | No |
 | Frontend | 9200 | No |
+| PostgreSQL | 5432 | No |
+| Redis | 6379 | No |
 
-Caddy termina TLS y redirige al gateway o al frontend. Las redes Docker son
-`proxy-caddy-network` (externa) y `pymes-internal-network`. Si hay Cloudflare
-adelante: SSL/TLS en modo **Full** (no Flexible) y **Bot Fight Mode apagado**
-(bloquea los XHR POST con 403).
+Las redes Docker son `proxy-caddy-network` (externa) y `pymes-internal-network`.
+El borde HTTP/TLS **se configura fuera de este repo** (no hay Caddyfile versionado):
+Caddy es reverse proxy HTTP puro y Cloudflare termina TLS. Página canónica:
+[`docs/strategies/INFRA_STRATEGY.md`](../strategies/INFRA_STRATEGY.md).
+Si hay Cloudflare adelante: SSL/TLS en modo **Full** (no Flexible) y
+**Bot Fight Mode apagado** (bloquea los XHR POST con 403).
 
-`Source: AGENTS.md`, `.github/DEPLOYMENT.md`
+`Source: docker-compose.yml`, `docs/strategies/INFRA_STRATEGY.md`, `AGENTS.md`
 
 ## Comandos en el servidor
 
@@ -35,16 +41,28 @@ docker image prune -f --filter "until=24h"  # limpieza
 
 ## CI/CD
 
-- **CI** corre en push/PR a `main`, `develop` y `feature/*`. Un push a `feature/**`
-  se salta si solo cambian `*.md`.
-- **CD staging** se dispara automáticamente cuando CI pasa en `develop`.
-- **CD producción** se dispara cuando CI pasa en `main`.
+La página canónica con los diagramas, los `needs:` de cada job, el estado por rama y la deriva
+conocida es [`docs/architecture/ci-cd.md`](../architecture/ci-cd.md).
+
+- **CI** (`ci.yml`): push a `feature/**`, `develop` y `main`; **PR solo a `develop`/`main`**.
+  El filtro `paths` incluye `backend/**`, `frontend/**`, `docker-compose*.yml` y los workflows.
+  Todos los jobs cuelgan de `security-check`: Semgrep (informativo), Trivy (gate bloqueante
+  sobre `backend/`), Auth unit → Auth integration, Core unit → Core integration, Gateway build,
+  Frontend lint + build y Docs build (`mkdocs build --strict`).
+- **CD staging** se dispara con `workflow_run` cuando CI termina bien en `develop` — **es el
+  entorno activo**. Construye 4 imágenes multi-arch y despliega por SSH.
+- **CD producción** (`cd-prod.yml`) está configurado para `main` (o `workflow_dispatch`), pero
+  **sin entorno en uso**: Planned.
+- **Docs** (`docs.yml`): build estricto en PR y publicación a `gh-pages` en push a `develop`/`main`.
+- **Backup check** (`backup-check.yml`): cron 09:00 UTC verifica el backup de `pymes/stg` en OCI
+  con menos de 26 h.
+- **E2E**: la suite de Playwright en `e2e/` se corre a mano; **no hay job en CI** (Planned).
 - Los PRs apuntan a `develop`, nunca a `main`.
 
-Si el CD no dispara, revisa que CI haya terminado bien primero. Los workflows de CD
-solo se registran desde `main`.
+Si el CD no dispara, revisa que CI haya terminado bien primero: los workflows de CD solo se
+registran desde la rama por defecto y exigen `conclusion == 'success'` y `event == 'push'`.
 
-`Source: .github/DEPLOYMENT.md`, `AGENTS.md`
+`Source: .github/workflows/*.yml`, `docs/architecture/ci-cd.md`, `e2e/README.md`
 
 ## Reenviar un reporte ya enviado
 
@@ -84,13 +102,13 @@ Si el `dryRun` sale bien, quita `&dryRun=true` para enviarlo de verdad.
 | Síntoma | Causa / solución |
 |---------|------------------|
 | El navegador sirve un bundle JS viejo con URLs `localhost:8080` | Caché stale de la PWA. Limpiar datos del sitio (DevTools → Storage → Clear All). El service worker limpia `core-api-cache` al hacer logout. |
-| Un SVG (logos) no cambia tras actualizarlo | No tiene hash en el nombre y Cloudflare lo cachea. Purgar caché de Cloudflare. En Caddy usar `path_regexp \.svg$` (no `path *.svg`). |
+| Un SVG (logos) no cambia tras actualizarlo | No tiene hash en el nombre y Cloudflare lo cachea. Purgar caché de Cloudflare. El matcher del borde usa `path_regexp \.svg$` (no `path *.svg`). Ver INFRA_STRATEGY. |
 | `no matching manifest for linux/arm64/v8` | Imágenes no construidas para ARM64. Push a `develop` para reconstruir multi-arch. |
 | `network not found` | Crear las redes: `docker network create proxy-caddy-network` y `pymes-internal-network`. |
 | `Permission denied (publickey)` | La llave SSH en `STAGING_SSH_KEY` está incompleta. |
 | POST con 403 detrás de Cloudflare | Bot Fight Mode activo o SSL en Flexible. Apagar Bot Fight Mode y usar Full. |
 
-`Source: AGENTS.md`, `.github/DEPLOYMENT.md`
+`Source: AGENTS.md`, `.github/DEPLOYMENT.md`, `docs/strategies/INFRA_STRATEGY.md`
 
 ## Runbooks pendientes
 

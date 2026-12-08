@@ -62,6 +62,7 @@ nav:
       - Core (generado): api/core.md
   - Arquitectura:
       - Arquitectura (mapa): docs/architecture/architecture.md
+      - CI/CD: docs/architecture/ci-cd.md
       - Servicios:
           - Auth: backend/auth/README.md
           - Gateway: backend/gateway-pymes/README.md
@@ -78,6 +79,7 @@ nav:
   - Seguridad:
       - Política: SECURITY.md
       - Auditoría multi-tenant (Lab 1): security/audit-tenant-isolation.md
+      - Auditoría lógica de negocio (Lab 2): security/audit-business-logic.md
       - Índice de hallazgos: security/README.md
       - Escáneres en CI: security/scanners.md
       - Hallazgos:
@@ -87,6 +89,12 @@ nav:
           - DS-005 — Sesiones tras suspender: security/findings/DS-005.md
           - DS-007 — Reportes globales: security/findings/DS-007.md
           - DS-031 — Idempotencia inerte: security/findings/DS-031.md
+          - DS-004 — Invitación verifica otro correo: security/findings/DS-004.md
+          - DS-009 — Pago cancela capital sin desembolso: security/findings/DS-009.md
+          - DS-010 — Pagos concurrentes pierden la reducción: security/findings/DS-010.md
+          - DS-011 — Facturas admiten importes incompatibles: security/findings/DS-011.md
+          - DS-008 — Idempotencia se reserva después de ejecutar: security/findings/DS-008.md
+          - DS-030 — Cupos del plan eludidos: security/findings/DS-030.md
   - Guías:
       - Usuario: docs/guides/user-guide.md
       - Administración: docs/guides/admin-guide.md

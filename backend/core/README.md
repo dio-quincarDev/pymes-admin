@@ -1,296 +1,152 @@
-# Core Service
+# Core Service — PyMes Admin
 
-> Microservicio de negocio del SaaS Pymes Admin. Gestiona operaciones core: setup, productos, facturas, gastos, prestamos, inversiones, ventas, contabilidad y analisis.
+Microservicio de negocio: setup/onboarding, productos, facturas con ITBMS, costos, préstamos,
+ventas, patrimonio, contabilidad, analítica y reportes PDF.
 
-Docs: [API contract generado](../../docs/api/openapi-core.json) · [cómo regenerarlo](../../docs/api/README.md#regenerar-un-comando-por-servicio)
+`Source: backend/core/pom.xml`, `backend/core/src/main/resources/application.yaml`, `docs/api/openapi-core.json`
 
----
+## Responsibility
 
-## Tech Stack
+**Hace:** persiste el dominio de negocio en el esquema `core`, calcula 9 motores analíticos CTE y
+el score de salud financiera, genera reportes mensuales/trimestrales en PDF y aplica
+idempotencia, validación de tenant y RBAC sobre las peticiones que llegan del gateway.
 
-| Tecnologia | Version | Uso |
-|------------|---------|-----|
-| Java | 21 | Virtual Threads |
-| Spring Boot | 3.5.14 | MVC, Data JPA, Validation |
-| PostgreSQL | 15 | Schema `core` + Flyway migrations |
-| Redis | 7 | Caching + debounce para recomputo |
-| MapStruct | 1.6.3 | DTO mapping |
-| Lombok | -- | Boilerplate reduction |
-| OpenFeign | -- | Declarado (`@EnableFeignClients`) pero **sin ningún `@FeignClient`** — comunicación real es vía eventos y headers del gateway |
-| Spring Events | -- | Comunicacion entre modulos |
-| Docker | -- | Multi-stage, alpine, non-root |
+**NO hace:** autenticar usuarios (eso es `auth`), validar la firma JWT en el borde (eso es el
+`gateway`), ni escribir en el esquema `auth`.
 
----
+Arquitectura: [`docs/architecture/architecture.md`](../../docs/architecture/architecture.md) · [CI/CD](../../docs/architecture/ci-cd.md).
 
-## Quick Start
+## Stack
+
+| Tecnología | Versión | Uso |
+|---|---|---|
+| Java | 21 | Virtual threads (`spring.threads.virtual.enabled: true`) |
+| Spring Boot | 3.5.14 | MVC, Data JPA, Validation, Method Security |
+| PostgreSQL | 15 | Esquema `core` + Flyway V1–V9 |
+| Redis | 7 | Caché + debounce de recomputo |
+| MapStruct | 1.6.3 | Mapeo de DTOs (records) |
+| JasperReports | 7.0.7 | Reportes PDF |
+| spring-dotenv | — | Carga `.env` en local |
+| OpenFeign | — | Declarado (`@EnableFeignClients`) pero **sin ningún `@FeignClient`**: la comunicación real es por eventos y headers del gateway |
+
+## Quick start
 
 ```bash
 cd backend/core
+cp .env.example .env        # rellenar DB_*, REDIS_*, SMTP
 ./mvnw spring-boot:run -Pdev
 ```
 
-> Requiere PostgreSQL y Redis en local. Copia `.env.example` a `.env` (igual que auth).
+Requiere PostgreSQL y Redis locales. Verificar: `curl http://localhost:8082/actuator/health`.
+Con Docker: `docker compose up -d core-service`.
 
-### Docker
+Perfiles: `dev` (por defecto), `stg`, `prod`. `integration` se activa con
+`-Dspring.profiles.active=integration` para los tests con Testcontainers.
 
-```bash
-docker compose up -d core-service
+## Configuration
+
+| Variable | Propósito | Ejemplo dev |
+|---|---|---|
+| `DB_HOST` / `DB_PORT` / `DB_NAME` / `DB_USERNAME` / `DB_PASSWORD` | PostgreSQL | `localhost` / `5432` / `pymes_db` / … |
+| `REDIS_HOST` / `REDIS_PORT` | Redis | `localhost` / `6379` |
+| `AUTH_SERVICE_URL` | URL interna de auth | `http://localhost:8081` |
+| `SPRING_MAIL_*` / `MAIL_FROM` | SMTP para reportes | ver `.env.example` |
+
+## Commands
+
+| Comando | Hace |
+|---|---|
+| `./mvnw test -B` | Unitarios + JPA + report (Surefire, sin Docker para unit) |
+| `./mvnw verify -B -Dspring.profiles.active=integration` | `**/integration/**` (Failsafe + Docker) |
+| `./mvnw spring-boot:run -Pdev` | Ejecuta en `:8082` |
+
+## Structure
+
 ```
-
----
-
-## Perfiles
-
-| Profile | Uso | DB | Logging |
-|---------|-----|----|---------|
-| `dev`   | Local | Valores por defecto | DEBUG |
-| `stg`   | Staging | Variables de entorno | INFO |
-| `prod`  | Produccion | Variables de entorno | WARN |
-
----
-
-## Arquitectura
-
-Modular y event-driven. Cada modulo vive en su propio paquete con controller/service/domain/repository.
-
-```
-core_pymes/
+backend/core/src/main/java/core_pymes/
 ├── common/
-│   ├── config/
-│   │   ├── EventConfig.java              # @EnableAsync + @EnableScheduling
-│   │   ├── CacheConfig.java              # @EnableCaching + RedisCacheManager (facturas+productos)
-│   │   ├── IdempotencyFilter.java        # POST Idempotency-Key 6h SET NX + replay
-│   │   ├── TenantValidationFilter.java   # 403 si X-Tenant-Id != ?tenantId
-│   │   ├── RoleHeaderFilter.java         # X-User-Role → SecurityContext
-│   │   └── SecurityConfig.java           # @EnableMethodSecurity, 18 WRITE @PreAuthorize OWNER|ADMIN
-│   ├── constant/CorePath.java            # rutas API
-│   ├── exception/                        # GlobalExceptionHandler 12 handlers + CodigoError
-│   ├── seed/SeedDataRunner.java          # 8 industrias, 6 tablas template
-│   └── service/
-│       └── RecomputeDebounceService.java  # Redis debounce
-│
-├── setup/       configuracion/inventario inicial
-├── product/     catalogo productos y presentaciones
-├── invoice/     facturas de compra y proveedores (V6 ITBMS, EstadoFactura, advisory_lock)
-├── analytics/   9 motores CTE de analisis de gastos
-├── gasto/       gastos operativos
-├── prestamo/    prestamos y pagos
-├── inversion/   patrimonio
-├── venta/       ventas diarias
-├── accounting/  metricas financieras consolidadas
-└── report/      reporte mensual PDF (cron + endpoint dryRun)
+│   ├── config/      # IdempotencyFilter, TenantValidationFilter, RoleHeaderFilter,
+│   │                # SecurityConfig (@EnableMethodSecurity), CacheConfig, EventConfig
+│   ├── constant/    # CorePath
+│   ├── exception/   # GlobalExceptionHandler + CodigoError
+│   ├── seed/        # SeedDataRunner (industrias + plantillas)
+│   └── service/     # RecomputeDebounceService
+├── setup/  product/  invoice/  costos/  gasto/  prestamo/  inversion/
+├── venta/  accounting/  analytics/  report/
+src/main/resources/db/migration/   # V1..V9 (schema core)
 ```
 
-Controller pattern: interface (`XxxApi`) + impl (`XxxController`) dentro del modulo.
-DTOs: Java records. Mapper: MapStruct.
+Cada módulo tiene su propio controller/service/domain/repository. Patrón de controller:
+interfaz `XxxApi` + implementación `XxxController`. DTOs como Java records, mapeo con MapStruct.
 
-Ver [docs/CORE.md](./docs/CORE.md) para arquitectura completa.
+## Request pipeline
 
 ```mermaid
 flowchart LR
     H["X-User-* headers del gateway"] --> I["IdempotencyFilter<br/>POST replay 6 h"]
-    I --> TN["TenantValidationFilter<br/>X-Tenant-Id vs JWT"]
-    TN --> RH["RoleHeaderFilter<br/>@PreAuthorize OWNER/ADMIN"]
-    RH --> M["setup · product · invoice · gasto<br/>prestamo · venta · inversion"]
+    I --> TN["TenantValidationFilter<br/>X-Tenant-Id vs ?tenantId"]
+    TN --> RH["RoleHeaderFilter<br/>X-User-Role → SecurityContext"]
+    RH --> M["Módulos de negocio"]
     M --> DB[("PostgreSQL<br/>schema core")]
     DB --> AN["analytics<br/>9 motores CTE"]
     AN --> AC["accounting<br/>métricas consolidadas"]
-    AC --> RE["report<br/>PDF mensual a OWNER"]
+    AC --> RE["report<br/>PDF mensual / trimestral"]
 ```
 
-Source: `backend/core/src/main/java/core_pymes/common/config/IdempotencyFilter.java`, `TenantValidationFilter.java`, `RoleHeaderFilter.java` + `docs/CORE.md`.
+`Source: backend/core/src/main/java/core_pymes/common/config/IdempotencyFilter.java`,
+`TenantValidationFilter.java`, `RoleHeaderFilter.java`
 
----
+- **35 endpoints WRITE** llevan `@PreAuthorize` (`hasAnyRole('OWNER','ADMIN')` o `hasRole('OWNER')`);
+  CONTABLE y VIEWER solo leen.
+- `TenantValidationFilter` devuelve 403 si `X-Tenant-Id` difiere del `?tenantId=` de la query.
+- `IdempotencyFilter` aplica `Idempotency-Key` en POST con ventana de 6 h (`SET NX`, solo 2xx).
+- La numeración de facturas usa `pg_advisory_xact_lock(hashtext(tenantId))` para evitar carreras.
+- Eventos `AFTER_COMMIT` marcan `recompute:{metrics|analytics}:{tenantId}:{period}` en Redis;
+  un `@Scheduled(fixedDelay=30s)` consolida un recomputo por tipo/tenant/periodo.
+- Solo las facturas `PAGADA` alimentan métricas y analítica.
 
-## Modulos
+## API
 
-| Modulo | Endpoints | Descripcion |
-|--------|-----------|-------------|
-| setup | 3 | Onboarding lazy + plantillas por industria |
-| product | 8 | CRUD productos + presentaciones (soft-delete) + SKU 409 fix `findTopSkuByTenantId` + paginación A-Z `V5 idx_products_tenant_name` |
-| invoice (facturas) | 5 | CRUD facturas + pagar + `PUT` editar REGISTRADA — ITBMS 0/7/10 por ítem `V6 itbms_tasa/itbms_monto` + `subtotalExento/Gravado/itbmsTotal`, delete solo OWNER `ANULADA` conserva items |
-| invoice (proveedores) | 5 | CRUD proveedores (soft-delete) |
-| gasto | 5 | Gastos operativos con categorias (soft-delete) + `GAS` enum |
-| prestamo | 7 | Prestamos + pagos + estados (soft-delete) |
-| inversion | 2 | Patrimonio por tenant (1 fila) |
-| venta | 5 | Ventas diarias (soft-delete) |
-| analytics | 2 | 9 motores CTE (ABC, tendencias, margenes, opex, proyeccion, alertas, supplier analytics) — solo `PAGADA` alimenta métricas |
-| accounting | 2 | Metricas financieras consolidadas (CTE 1 round-trip) |
-| report | 1 | Reporte mensual a OWNERs: PDF Jasper 7 + mail + idempotencia (`V8 report_log`) — cron día 1 06:00 Panama |
+Contrato generado desde el código: [`docs/api/openapi-core.json`](../../docs/api/openapi-core.json)
+— **34 paths / 62 operaciones**. Todas las rutas pasan por el gateway (`:8080`) con JWT.
 
-> **Total: 62 operaciones API** (34 paths — fuente: `docs/api/openapi-core.json`). Facturas exponen `itbmsTasa/itbmsMonto` por ítem y `subtotalExento/Gravado/itbmsTotal` en header; `Idempotency-Key` header opcional en POST (replay 6h)
+| Ámbito | Rutas |
+|---|---|
+| Setup | `GET /setup/{tenantId}`, `POST /setup/{tenantId}/onboarding`, `GET /setup/preview/{industry}`, `GET /setup/{tenantId}/categories` |
+| Productos | `GET,POST /productos`, `GET /productos/search`, `GET,PUT,DELETE /productos/{id}`, presentaciones |
+| Proveedores | `GET,POST /proveedores`, `GET,PUT,DELETE /proveedores/{id}` |
+| Facturas | `GET,POST /facturas`, `GET,PUT,DELETE /facturas/{id}`, `POST /facturas/{id}/pagar` |
+| Costos | `GET /costos/diario`, `GET,POST /costos/collaboradores`, `GET,POST /costos/gastos-fijos`, `GET,PUT /costos/configuracion` |
+| Gastos / Préstamos / Ventas / Patrimonio | `GET,POST /gastos`, `/prestamos` (+ `/{id}/pagos`), `/ventas`, `GET,PUT /patrimonio/{tenantId}` |
+| Accounting / Analytics | `GET,POST /accounting/{consultar,recalcular}`, `GET,POST /analytics[/{recalcular}]` |
+| Reportes | `POST /reportes/monthly`, `POST /reportes/quarterly` (`?period=YYYY-MM&dryRun=true`) |
 
----
+ITBMS por ítem: `itbmsTasa 0|7|10` (null → 0 exento) e `itbmsMonto` HALF_UP; cabecera con
+`subtotalExento` / `subtotalGravado` / `itbmsTotal`.
 
-## Eventos y Debounce
+## Tests and quality
 
-```
-Factura/Gasto/Venta creado
-  └── Listener async (AFTER_COMMIT)
-      └── RecomputeDebounceService.markDirty()
-          └── Redis SETNX recompute:{tipo}:{tenantId}:{period} (1ms)
+Unitarios con Mockito, JPA con `@DataJpaTest` + Testcontainers, reportes con PDF real e
+integración en `**/integration/**` (PostgreSQL 15-alpine + Redis 7-alpine vía
+`AbstractIntegrationTest` / `@ServiceConnection`). Los tests de `report/` viven fuera de
+`integration/`, por eso corren en la fase `test`. Los conteos se consultan en los reportes de
+CI, no en este archivo.
 
-@Scheduled(fixedDelay=30s)
-  └── processPending() barre keys
-  └── 1 recompute por (tipo, tenant, periodo) unico
-  └── MetricasService.recalcular() o AnalyticsService.ejecutarCompleto()
+## Security / auth
 
-POST Factura (idempotencia 6h)
-  └── IdempotencyFilter @Order(0) Idempotency-Key header
-      └── Redis GET idempotency:{tenantId}:{key} → replay 2xx (status|contentType|body)
-      └── ContentCachingResponseWrapper + SET NX EX 6h solo 2xx
-FacturaServiceImpl.generateInvoiceNumber
-  └── SELECT pg_advisory_xact_lock(hashtext(tenantId)) → MAX+1 sin carrera
+Confía en los headers internos del gateway; el spec de Core no declara esquema de seguridad
+propio. Ver [`docs/api/README.md`](../../docs/api/README.md), [`docs/GAPS.md`](../../docs/GAPS.md)
+y [`security/audit-tenant-isolation.md`](../../security/audit-tenant-isolation.md).
 
-Cache productos
-  └── ProductoServiceImpl @Cacheable("productos") 5min TTL
-  └── FacturaServiceImpl @Caching(evict facturas+productos allEntries=true) en create/update/delete
+## Status
 
-Seguridad
-  └── TenantValidationFilter: X-Tenant-Id (gateway) vs ?tenantId → 403 si difieren
-  └── RoleHeaderFilter: X-User-Role → ROLE_OWNER|ADMIN + @PreAuthorize en 18 WRITE (CONTABLE/VIEWER solo GET)
-```
-
-| Key pattern | Tipo | Service |
-|-------------|------|---------|
-| `recompute:metrics:{tenantId}:{period}` | gasto/venta | MetricasService |
-| `recompute:analytics:{tenantId}:{period}` | factura PAGADA | AnalyticsService |
-| `idempotency:{tenantId}:{key}` | POST factura | IdempotencyFilter (TTL 6h) |
-
----
-
-## Testing
-
-```bash
-./mvnw test -B                          # unit tests
-./mvnw verify -B -Dspring.profiles.active=integration  # integration (requiere Docker)
-```
-
-### Testcontainers
-
-| Container | Imagen | Puerto |
-|-----------|--------|--------|
-| PostgreSQL | `postgres:15-alpine` | dinamico |
-| Redis | `redis:7-alpine` | 6379 |
-
-> `AbstractIntegrationTest`: base class que arranca ambos containers via `@ServiceConnection`.
-
-### Cobertura por Tipo
-
-> Verificado `grep -c @Test` 2026-09-29 — total **291** (`88 unit + 17 analytics + 104 JPA + 15 report + 66 integration + 1 context`).
-
-| Tipo | Tests | Tecnologia |
-|------|-------|------------|
-| Unit | 88 | Mockito, JUnit 5 (incl. `InvoiceCalculatorItbmsTest` 8, `GlobalExceptionHandlerTest` 14) |
-| Analytics unit | 17 | Mockito + JdbcTemplate mock (`AnalyticsServiceImplTest`) |
-| JPA | 104 | @DataJpaTest + Testcontainers PostgreSQL (Producto 30, Factura 18, Gasto 10, Prestamo 12, Venta 11, etc.) |
-| Report | 15 | @SpringBootTest + Testcontainers PG/Redis — `core_pymes/report/`: `MonthlyReportIntegrationTest` 4 (PDF real) + `MonthlyReportControllerTest` 11 (edge cases) |
-| Integration | 66 | @SpringBootTest + Testcontainers PG + Redis — `core_pymes/integration/` (Factura, Itbms, Producto, etc.) |
-| Context | 1 | Application context load |
-| **Total** | **291** | `./mvnw test -B` = **225** (todo salvo `core_pymes/integration/`) · `verify -Pintegration` = 66 |
-
-> **Los tests de `report/` viven en `core_pymes/report/`, NO en `integration/`** → corren en la fase `test`
-> (job "Unit Tests Core" de CI, que arranca Docker) y quedan fuera de `verify -Pintegration`.
-> Si algún día se mueven a `integration/`, `./mvnw test -B` baja a 210 y el job de integración sube a 70.
-
----
-
-## Endpoints Principales
-
-### Configuracion
-
-```
-GET    /api/v1/core/setup/{tenantId}
-POST   /api/v1/core/setup/{tenantId}/onboarding
-GET    /api/v1/core/setup/preview/{industry}
-```
-
-### Productos
-
-```
-POST   /api/v1/core/productos
-GET    /api/v1/core/productos
-GET    /api/v1/core/productos/{id}
-PUT    /api/v1/core/productos/{id}
-DELETE /api/v1/core/productos/{id}
-POST   /api/v1/core/productos/{id}/presentaciones
-GET    /api/v1/core/productos/{id}/presentaciones
-DELETE /api/v1/core/presentaciones/{presentacionId}
-```
-
-### Proveedores
-
-```
-POST   /api/v1/core/proveedores
-GET    /api/v1/core/proveedores
-GET    /api/v1/core/proveedores/{id}
-PUT    /api/v1/core/proveedores/{id}
-DELETE /api/v1/core/proveedores/{id}
-```
-
-### Facturas
-
-```
-POST   /api/v1/core/facturas                          # Header opcional Idempotency-Key (replay 6h, SET NX solo 2xx)
-GET    /api/v1/core/facturas                          # filtra ANULADA en DB (WHERE status != 'ANULADA')
-GET    /api/v1/core/facturas/{id}
-PUT    /api/v1/core/facturas/{id}?tenantId=...        # solo REGISTRADA, revierte product stats + rebuild items
-DELETE /api/v1/core/facturas/{id}?tenantId=...        # solo OWNER @PreAuthorize; PAGADA→ANULADA conserva items, REGISTRADA→soft-delete
-POST   /api/v1/core/facturas/{id}/pagar               # dispara FacturaPagadaEvent → metrics dirty
-```
-> Item: `itbmsTasa 0|7|10 (null→0 exento) + itbmsMonto HALF_UP`; header: `subtotalExento/Gravado/itbmsTotal`, `total=subtotalNet+itbmsTotal-globalDiscount`. `GASTO_OPERATIVO` sin items usa `total` directo + `providerId` nullable + `colaboradorId` opcional. Solo `PAGADA` alimenta `analytics`/`metrics` (13 CTEs `WHERE status='PAGADA'`).
-
-### Gastos / Prestamos / Ventas / Patrimonio
-
-```
-POST/GET/PUT/DELETE /api/v1/core/gastos
-POST/GET/PUT/DELETE /api/v1/core/prestamos
-POST               /api/v1/core/prestamos/{id}/pagos
-GET                /api/v1/core/prestamos/{id}/pagos
-POST/GET/PUT/DELETE /api/v1/core/ventas
-GET/PUT            /api/v1/core/patrimonio/{tenantId}
-```
-
-### Accounting / Analytics
-
-```
-GET    /api/v1/core/accounting/consultar?tenantId={uuid}&periodo=YYYY-MM
-POST   /api/v1/core/accounting/recalcular?tenantId={uuid}&periodo=YYYY-MM
-GET    /api/v1/core/analytics?tenantId={uuid}&periodo=YYYY-MM
-POST   /api/v1/core/analytics/recalcular?tenantId={uuid}&periodo=YYYY-MM
-POST   /api/v1/core/reportes/monthly?period=YYYY-MM&dryRun=true   # OWNER|ADMIN
-POST   /api/v1/core/reportes/quarterly?period=YYYY-MM&dryRun=true # OWNER|ADMIN (period = mes que cierra el ciclo)
-```
-
-> Todas las rutas pasan por el Gateway (puerto 8080) con autenticacion JWT.
-
----
-
-## CI/CD
-
-GitHub Actions ejecuta `mvn verify` en cada PR a main/develop/feature/*. Docker images multi-arch (AMD64/ARM64) se buildean y pushean en CD.
-
-| Rama | Pipeline | Deploy |
-|------|----------|--------|
-| `feature/*` | CI (build + test) | Ninguno |
-| `develop` | CI + CD | Staging |
-| `main` | CI + CD | Produccion |
-
----
+**Implemented.** Swagger de Core en el gateway: **Partial** — el gateway solo agrega el spec de
+Auth; `/v3/api-docs/core` da 404 (ver [`docs/api/README.md`](../../docs/api/README.md)).
+XLSX del reporte y `PUT/PATCH` de onboarding: **Planned** (ver [Roadmap](../../docs/product/roadmap.md)).
 
 ## Docs
 
-| Archivo | Descripcion |
-|---------|-------------|
-| [docs/CORE.md](./docs/CORE.md) | Arquitectura completa + estado de modulos |
-| [docs/ANALYTICS.md](./docs/ANALYTICS.md) | 9 motores CTE + SQL + performance |
-| [docs/SEED_TEMPLATES.md](./docs/SEED_TEMPLATES.md) | Plantillas por industria |
-| [docs/FUTURE_MODULES.md](./docs/FUTURE_MODULES.md) | Blueprints originales (reportes pendiente) |
-| [docs/strategies/MONTHLY_REPORT_STRATEGY.md](./docs/strategies/MONTHLY_REPORT_STRATEGY.md) | Reporte mensual fase 1 (PDF) + tabla de migración JR6→JR7 |
-| [docs/DAILY_REPORTS_CORE_SOLUTIONS.md](./docs/DAILY_REPORTS_CORE_SOLUTIONS.md) | Historial de desarrollo |
+- [Arquitectura completa](./docs/CORE.md) · [Analítica](./docs/ANALYTICS.md) · [Motor de costos](./docs/COSTOS_ENGINE.md)
+- Portal MkDocs (`mkdocs.yml`) · [API contract](../../docs/api/README.md) · [CI/CD](../../docs/architecture/ci-cd.md)
 
----
-
-## License
-
-Proprietary. Todos los derechos reservados.
+**License:** Apache 2.0 — see [`LICENSE`](../../LICENSE). Última verificación: 2026-12-08.

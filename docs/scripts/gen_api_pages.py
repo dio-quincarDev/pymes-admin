@@ -22,15 +22,20 @@ METHODS = {"get", "post", "put", "patch", "delete"}
 
 
 def copy_existing_docs() -> None:
-    for path in ROOT.rglob("*.md"):
+    # Los SVG de arquitectura se sirven igual que los .md: los enlaza el README raíz.
+    paths = list(ROOT.rglob("*.md")) + list((ROOT / "docs" / "architecture").glob("*.svg"))
+    for path in paths:
         if any(part in EXCLUDED for part in path.relative_to(ROOT).parts):
             continue
         rel = path.relative_to(ROOT)
         # MkDocs excluye rutas que empiezan con "." — .github se sirve desde deployment/.
         if rel.parts[0] == ".github":
             rel = Path("deployment") / rel.name
-        with mkdocs_gen_files.open(str(rel), "w") as f:
-            f.write(path.read_text(encoding="utf-8"))
+        with mkdocs_gen_files.open(str(rel), "wb" if path.suffix == ".svg" else "w") as f:
+            if path.suffix == ".svg":
+                f.write(path.read_bytes())
+            else:
+                f.write(path.read_text(encoding="utf-8"))
 
 
 def render_api(service: str, spec_path: Path) -> str:

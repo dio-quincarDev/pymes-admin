@@ -86,12 +86,22 @@ public class InvitationServiceImpl implements InvitationService {
             throw new InvalidInputException(INVITATION_EXPIRED);
         }
 
+        // DS-004: la invitación pertenece a un correo; registrar otro crea una identidad
+        // no verificada con el aval de una invitación ajena.
+        if (!request.email().toLowerCase().equals(invitation.getEmail().toLowerCase())) {
+            throw new InvalidInputException(INVITATION_EMAIL_MISMATCH);
+        }
+
         if (userRepository.existsByEmail(request.email())) {
             throw new DuplicateResourceException(USER_ALREADY_EXISTS, request.email());
         }
 
-        Tenant tenant = tenantRepository.findById(invitation.getTenantId())
+        // DS-030: cupo revalidado con lock dentro de la tx que materializa la membresía (DS-004 lo difería acá)
+        Tenant tenant = tenantRepository.findByIdForUpdate(invitation.getTenantId())
                 .orElseThrow(() -> new ResourceNotFoundException(TENANT_NOT_FOUND, invitation.getTenantId()));
+        if (userTenantRepository.countByTenantIdAndIsActiveTrue(invitation.getTenantId()) >= tenant.getMaxUsers()) {
+            throw new DuplicateResourceException(MAX_USERS_REACHED, tenant.getMaxUsers());
+        }
 
         UserEntity user = UserEntity.builder()
                 .name(request.name())
@@ -161,7 +171,10 @@ public class InvitationServiceImpl implements InvitationService {
         }
 
         long currentMembers = userTenantRepository.countByTenantIdAndIsActiveTrue(request.tenantId());
-        if (currentMembers >= tenant.getMaxUsers()) {
+        // DS-030: rechazo temprano — las pendientes también consumen cupo (la garantía es el re-check al aceptar)
+        long pendingInvitations = invitationRepository
+                .countByTenantIdAndAcceptedAtIsNullAndExpiresAtAfter(request.tenantId(), ZonedDateTime.now());
+        if (currentMembers + pendingInvitations >= tenant.getMaxUsers()) {
             throw new DuplicateResourceException(MAX_USERS_REACHED, tenant.getMaxUsers());
         }
 
@@ -214,6 +227,13 @@ public class InvitationServiceImpl implements InvitationService {
         UserEntity user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResourceNotFoundException(USER_NOT_FOUND_BY_EMAIL, email));
 
+        // DS-030: cupo revalidado con lock dentro de la tx que materializa la membresía (DS-004 lo difería acá)
+        Tenant tenant = tenantRepository.findByIdForUpdate(invitation.getTenantId())
+                .orElseThrow(() -> new ResourceNotFoundException(TENANT_NOT_FOUND, invitation.getTenantId()));
+        if (userTenantRepository.countByTenantIdAndIsActiveTrue(invitation.getTenantId()) >= tenant.getMaxUsers()) {
+            throw new DuplicateResourceException(MAX_USERS_REACHED, tenant.getMaxUsers());
+        }
+
         UserTenant userTenant = UserTenant.builder()
                 .userId(user.getId())
                 .tenantId(invitation.getTenantId())
@@ -230,7 +250,6 @@ public class InvitationServiceImpl implements InvitationService {
 
         log.info("Usuario {} aceptó invitación al tenant {}", user.getEmail(), invitation.getTenantId());
 
-        Tenant tenant = tenantRepository.findById(invitation.getTenantId()).orElse(null);
         UserEntity inviter = userRepository.findById(invitation.getInvitedBy()).orElse(null);
 
         return invitationMapper.toResponse(invitation, tenant, inviter);

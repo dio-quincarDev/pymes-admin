@@ -1,13 +1,15 @@
 # Persistencia PostgreSQL — Referencia Tecnica
 
+> Última verificación: 2026-12-08 · `Source: backend/*/src/main/resources/db/migration/`, `docker-compose.yml`
+
 ## Arquitectura
 
 Instancia unica de PostgreSQL 15 (`postgres:15-alpine`), base de datos `pymes_db`, con dos esquemas logicos:
 
-| Esquema | Servicio | Puerto | Tablas |
-|---------|----------|--------|--------|
-| `auth` | auth (8081) | 8081 | 6: users, tenants, user_tenants, invitations, refresh_tokens, audit_log |
-| `core` | core (8082) | 8082 | 24: tenant_setup, products, invoices, providers, loans, etc. |
+| Esquema | Servicio | Tablas |
+|---------|----------|--------|
+| `auth` | auth (8081) | 6: users, tenants, user_tenants, invitations, refresh_tokens, audit_log |
+| `core` | core (8082) | ver `backend/core/src/main/resources/db/migration/` |
 
 Gateway (8080, WebFlux) no tiene persistencia — solo Redis para lista negra de JWT.
 
@@ -27,7 +29,7 @@ erDiagram
     users      ||--o| audit_log      : "actor"
 ```
 
-Esquema `core` (relaciones centrales; las 24 tablas están en `backend/core/src/main/resources/db/migration/`):
+Esquema `core` (relaciones centrales):
 
 ```mermaid
 erDiagram
@@ -41,17 +43,22 @@ erDiagram
     daily_sales           ||--o{ daily_sale_payments   : "cobra"
 ```
 
-Source: `backend/auth/src/main/resources/db/migration/V1__initial_schema.sql`, `backend/core/src/main/resources/db/migration/V1__initial_schema.sql`…`V8__report_log.sql`.
+`Source: backend/auth/src/main/resources/db/migration/V1__initial_schema.sql`…`V4__audit_log_tenant_nullable.sql`,
+`backend/core/src/main/resources/db/migration/V1__core_schema.sql`…`V9__sale_payments_breakdown.sql`
 
 ## Conexion
 
 - **Host:** `localhost` (dev) / `pymes-postgres-db` (Docker)
 - **Puerto:** `5432` | **Base de datos:** `pymes_db`
-- **Formato JDBC:** `jdbc:postgresql://${host}:${port}/pymes_db?currentSchema=${schema}`
+- **Formato JDBC:** `jdbc:postgresql://${host}:${port}/${DB_NAME}?currentSchema=${schema}`
 - **Credenciales:** `${DB_USERNAME}` / `${DB_PASSWORD}` — externalizadas via variables de entorno.
-- **Sin SSL, por decision** (2026-10-27) — `sslmode` no se configura en ningun perfil porque Postgres solo escucha en `pymes-internal-network` y no se publica: solo 22/80/443 salen a Internet. Reabrir si la base sale de la red interna, se mueve a un servicio gestionado o el trafico cruza una red no confiable; entonces `sslmode=require` en `stg`/`prod`.
+- **Sin SSL, por decision** (2026-10-27) — `sslmode` no se configura en ningun perfil porque
+  Postgres solo escucha en `pymes-internal-network` y su puerto no se publica. Reabrir si la
+  base sale de la red interna, se mueve a un servicio gestionado o el trafico cruza una red no
+  confiable; entonces `sslmode=require` en `stg`/`prod`. La configuración del borde exterior
+  vive fuera del repo: ver `docs/strategies/INFRA_STRATEGY.md`.
 
-## Resolucion de Esquema (3 capas redundantes)
+## Resolucion de Esquema (capas redundantes)
 
 1. **JDBC `?currentSchema=`** a nivel de conexion
 2. **Hibernate `default_schema`** en `application.yaml`
@@ -62,8 +69,8 @@ Source: `backend/auth/src/main/resources/db/migration/V1__initial_schema.sql`, `
 
 | Servicio | Archivos | `baseline-on-migrate` | Estado |
 |----------|----------|-----------------------|--------|
-| auth | 3 (`V1__initial_schema.sql`, `V2__index_optimizations.sql`, `V3__add_role_change_tracking.sql`) | true | Estable |
-| core | 8 (`V1`..`V8`, ultima `V8__report_log.sql`) | true | Evolucion activa |
+| auth | 4 (`V1__initial_schema.sql` … `V4__audit_log_tenant_nullable.sql`) | true | Estable |
+| core | 9 (`V1__core_schema.sql` … `V9__sale_payments_breakdown.sql`) | true | Evolucion activa |
 
 `baseline-on-migrate: true` implica que V1 siempre se asume como baseline. No hay `baseline-version` personalizado.
 
@@ -94,5 +101,5 @@ Cada servicio tiene su propia secuencia de versiones y su propio `schemas:`. Aut
 2. **Sin cifrado en la conexion (decision 2026-10-27)** — ver seccion Conexion: aceptable solo mientras Postgres viva en la red interna de Docker.
 3. **Virtual threads + JDBC bloqueante** — core habilita virtual threads pero usa JDBC (I/O bloqueante). HikariCP ancla los virtual threads a carrier threads durante las llamadas a DB. Monitorear inanicion de carriers bajo carga; el pool de 20 ya acota la concurrencia real.
 4. **Sin FK entre esquemas (decision 2026-10-27)** — el riesgo residual es un `tenant_id` valido pero ajeno escrito por un bug de query. Mitigado por el filtro obligatorio por tenant y porque no existe hard delete; no se compensa con FK cross-schema.
-5. **Riesgo de versionado Flyway** — auth y core usan secuencias de version independientes. Despues de merges, si una migracion agrega V4 a auth y V9 a core simultaneamente, ambas deben llegar sin conflicto. Verificar `db/migration/` tras cada merge.
+5. **Riesgo de versionado Flyway** — auth (V1–V4) y core (V1–V9) usan secuencias de version independientes. Verificar `db/migration/` tras cada merge.
 6. **Mismas credenciales, ambos esquemas** — auth y core comparten usuario de BD. Un compromiso o bug en cualquiera de los servicios puede leer/escribir el esquema del otro (mitigado por aislamiento de esquema, pero no por autenticacion). Considerar usuarios de BD separados por servicio con restricciones via `GRANT`.

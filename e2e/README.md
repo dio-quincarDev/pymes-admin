@@ -2,6 +2,8 @@
 
 Regresión de flujos críticos del frontend PWA. Chromium only, `es-VE`, `America/Caracas`.
 
+`Source: e2e/playwright.config.ts`, `.github/workflows/ci.yml`, `docs/architecture/ci-cd.md`
+
 ## Correr
 
 ```bash
@@ -16,7 +18,7 @@ Por defecto `@manual` queda excluido (`grepInvert`), así la suite normal no toc
 
 ## CI vs manual
 
-| Spec | Corre en CI | Qué valida |
+| Spec | En la suite por defecto | Qué valida |
 |---|---|---|
 | `app.spec.ts` | Sí | Landing carga |
 | `auth-session.spec.ts` | Sí (API mockeada) | Login/logout/re-login, tokens frescos y `tenantId` mergeado desde `activeTenant` |
@@ -24,6 +26,10 @@ Por defecto `@manual` queda excluido (`grepInvert`), así la suite normal no toc
 | `invoice-itbms.spec.ts` | Sí (API mockeada) | ITBMS 0/7/10 por ítem: desglose, total y payload |
 | `pwa-cache.spec.ts` | Sí | `auth:401` limpia `core-api-cache` desde el scope del SW |
 | `logout-cycle.spec.ts` | Sí | `auth:401` limpia localStorage y no deja tokens stale |
+| `nav-stress.spec.ts` | Sí | Navegación repetida entre rutas del dashboard |
 | `oauth2.spec.ts` (`@manual`) | No | Flujo real Google: registro → OAuth2 → onboarding → logout → re-login. Google bloquea headless y exige 2FA; correrlo es decisión humana pre-merge |
 
-El job `e2e-tests` en `ci.yml` aún no existe; su integración es tarea aparte (Media).
+**Estado:** la suite se ejecuta a mano; `ci.yml` **no tiene job `e2e-tests`**. Integrarla en CI
+es **Planned** (ver [E2E_TESTING_STRATEGY](../docs/strategies/E2E_TESTING_STRATEGY.md) y
+[CI/CD](../docs/architecture/ci-cd.md)). Los conteos de casos se consultan en la salida de
+Playwright, no en este archivo.

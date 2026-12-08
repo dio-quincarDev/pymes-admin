@@ -10,7 +10,6 @@ import auth.pymes.common.models.entities.Tenant;
 import auth.pymes.common.models.entities.UserEntity;
 import auth.pymes.common.models.entities.UserTenant;
 import auth.pymes.common.models.enums.AuthProvider;
-import auth.pymes.common.models.enums.PlanName;
 import auth.pymes.common.models.enums.RoleName;
 import auth.pymes.common.models.mappers.TenantMapper;
 import auth.pymes.common.models.mappers.UserMapper;
@@ -22,6 +21,7 @@ import auth.pymes.service.AuditService;
 import auth.pymes.service.AuthService;
 import auth.pymes.service.EmailVerificationService;
 import auth.pymes.service.JwtService;
+import auth.pymes.service.TenantService;
 import auth.pymes.utils.exception.auth.AuthenticationException;
 import auth.pymes.utils.exception.auth.AuthorizationException;
 import auth.pymes.utils.exception.custom.DuplicateResourceException;
@@ -61,6 +61,7 @@ public class AuthServiceImpl implements AuthService {
     private final RateLimitService rateLimitService;
     private final UserMapper userMapper;
     private final TenantMapper tenantMapper;
+    private final TenantService tenantService;
     private final EmailVerificationService emailVerificationService;
     private final RedisTemplate<String, Object> redisTemplate;
 
@@ -113,26 +114,11 @@ public class AuthServiceImpl implements AuthService {
         user = userRepository.save(user);
         log.info("Usuario local creado: {}", user.getEmail());
 
-        Tenant tenant = Tenant.builder()
-                .name(request.companyName())
-                .slug(request.companySlug())
-                .plan(PlanName.FREE)
-                .maxUsers(1)
-                .isActive(true)
-                .build();
-
-        tenant = tenantRepository.save(tenant);
+        // DS-030: delega en la única puerta de creación FREE — hereda cupo OWNER y check de slug
+        // (antes un slug duplicado reventaba aquí con 500 por unique constraint)
+        Tenant tenant = tenantService.createFreeTenantForOwner(
+                user.getId(), request.companyName(), request.companySlug(), null);
         log.info("Tenant aprovisionado: {} ({})", tenant.getName(), tenant.getId());
-
-        UserTenant userTenant = UserTenant.builder()
-                .userId(user.getId())
-                .tenantId(tenant.getId())
-                .role(RoleName.OWNER)
-                .acceptedAt(ZonedDateTime.now())
-                .isActive(true)
-                .build();
-
-        userTenantRepository.save(userTenant);
 
         String accessToken = jwtService.generateAccessToken(user, tenant.getId(), RoleName.OWNER.name(), tenant.getPlan().name());
         String refreshToken = jwtService.generateRefreshToken(user);

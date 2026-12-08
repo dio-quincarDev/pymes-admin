@@ -12,6 +12,7 @@ import core_pymes.costos.event.CostoStructureChangedEvent;
 import core_pymes.prestamo.repository.PagoPrestamoRepository;
 import core_pymes.prestamo.repository.PrestamoRepository;
 import core_pymes.prestamo.service.PrestamoService;
+import core_pymes.common.exception.custom.InvalidInputException;
 import core_pymes.common.exception.custom.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -104,13 +105,38 @@ public class PrestamoServiceImpl implements PrestamoService {
     @Transactional
     @CacheEvict(cacheNames = {"prestamos", "costos"}, allEntries = true)
     public PagoPrestamoResponse registrarPago(UUID id, UUID tenantId, PagoPrestamoRequest request) {
-        var prestamo = getPrestamo(id, tenantId);
+        var prestamo = getPrestamoForUpdate(id, tenantId);
+
+        // DS-009: el desglose del cliente no se valida en el DTO; se imponen los invariantes acá
+        if (prestamo.getStatus() != EstadoPrestamo.ACTIVO) {
+            throw new InvalidInputException("Solo préstamos activos aceptan pagos");
+        }
+        var monto = request.monto();
+        BigDecimal interes = request.interesPagado();
+        BigDecimal capital = request.capitalPagado();
+        if (interes == null && capital == null) {
+            interes = BigDecimal.ZERO;
+            capital = monto;
+        } else if (interes == null) {
+            interes = monto.subtract(capital);
+        } else if (capital == null) {
+            capital = monto.subtract(interes);
+        }
+        if (interes.signum() < 0 || capital.signum() < 0) {
+            throw new InvalidInputException("Interés y capital no pueden ser negativos");
+        }
+        if (monto.compareTo(capital.add(interes)) != 0) {
+            throw new InvalidInputException("El monto debe ser igual a capital + interés");
+        }
+        if (capital.compareTo(prestamo.getRemainingBalance()) > 0) {
+            throw new InvalidInputException("El capital pagado no puede exceder el saldo pendiente");
+        }
 
         var pago = PagoPrestamo.builder()
                 .loanId(prestamo.getId())
-                .amount(request.monto())
-                .interestPaid(request.interesPagado() != null ? request.interesPagado() : BigDecimal.ZERO)
-                .principalPaid(request.capitalPagado() != null ? request.capitalPagado() : request.monto())
+                .amount(monto)
+                .interestPaid(interes)
+                .principalPaid(capital)
                 .paymentDate(request.fechaPago())
                 .paymentMethod(request.metodoPago())
                 .build();
@@ -139,6 +165,17 @@ public class PrestamoServiceImpl implements PrestamoService {
 
     private Prestamo getPrestamo(UUID id, UUID tenantId) {
         var prestamo = prestamoRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Prestamo not found: " + id));
+        if (!prestamo.getTenantId().equals(tenantId)) {
+            throw new ResourceNotFoundException("Prestamo not found: " + id);
+        }
+        return prestamo;
+    }
+
+    // DS-010: mismo chequeo de tenant, pero con lock pesimista — registrarPago es el único
+    // read-modify-write del saldo; el resto de las lecturas sigue sin lock
+    private Prestamo getPrestamoForUpdate(UUID id, UUID tenantId) {
+        var prestamo = prestamoRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Prestamo not found: " + id));
         if (!prestamo.getTenantId().equals(tenantId)) {
             throw new ResourceNotFoundException("Prestamo not found: " + id);

@@ -1,24 +1,25 @@
 # Arquitectura
 
-> **Estado:** Implemented · **Última verificación:** 2026-11-22 · Fuente de verdad: el código.
+> **Estado:** Implemented · **Última verificación:** 2026-12-08 · Fuente de verdad: el código.
+> **Entorno activo: staging (`develop`)**; producción es Planned (ver [CI/CD](ci-cd.md)).
 > Esta página es el mapa canonical. El detalle vive en los documentos enlazados — no se copia aquí.
 
 ## Contexto
 
 SaaS de gestión financiera para PyMEs en Latinoamérica, multi-tenant, con un motor
 analítico que convierte facturas, gastos y ventas en una salud financiera 0-100 con
-alertas accionables. Un solo despliegue Docker en Oracle Cloud Free Tier.
+alertas accionables. Un solo despliegue Docker por entorno.
 
-`Source: README.md`
+`Source: README.md`, `docker-compose.yml`, `docs/product/features.md`
 
 ## Componentes
 
 | Componente | Tecnología | Puerto | Responsabilidad |
 |------------|-----------|--------|-----------------|
 | Frontend | Quasar 2 / Vue 3, PWA, routing `hash` | 9200 | UI del negocio; workbox + caché offline |
-| Gateway | Spring Cloud Gateway (WebFlux) | 8080 | Valida JWT, consulta blacklist Redis, inyecta headers de identidad, agrega Swagger de Auth |
-| Auth | Spring Boot MVC | 8081 | OAuth2 (local + Google/Facebook), JWT + rotación de refresh, RBAC, invitaciones, correo |
-| Core | Spring Boot MVC | 8082 | Módulos de negocio, motores analíticos, reportes PDF, idempotencia, checks de tenant/rol |
+| Gateway | Spring Cloud Gateway (WebFlux) · Boot 3.3.10 / Cloud 2023.0.1 | 8080 | Valida JWT, consulta blacklist Redis, inyecta headers de identidad, agrega Swagger de Auth |
+| Auth | Spring Boot MVC 3.4.3 | 8081 | OAuth2 (local + Google), JWT + rotación de refresh, RBAC, invitaciones, correo |
+| Core | Spring Boot MVC 3.5.14 | 8082 | Módulos de negocio, motores analíticos, reportes PDF, idempotencia, checks de tenant/rol |
 | PostgreSQL | 15, una instancia `pymes_db` | 5432 | Dos esquemas aislados: `auth` y `core` |
 | Redis | 7 | 6379 | Blacklist de tokens, permisos, caché analítica, debounce de recomputo |
 
@@ -42,7 +43,7 @@ flowchart LR
 
 > PostgreSQL es **una sola instancia** (`pymes_db`); los dos bloques son esquemas aislados.
 
-`Source: README.md`, `AGENTS.md`, `docker-compose.yml`
+[Versión SVG del mismo diagrama](architecture.svg) · `Source: README.md`, `AGENTS.md`, `docker-compose.yml`
 
 ## Flujo de una request
 
@@ -125,13 +126,17 @@ interna de Docker (riesgo aceptado).
 
 ## Autenticación y roles
 
-- Registro local e ingreso con Google/Facebook; el correo debe verificarse.
+- Registro local e ingreso con Google. Facebook: **Partial** — código presente pero
+  deshabilitado hasta obtener credenciales válidas. El correo debe verificarse.
 - Access token 1 h, refresh 24 h, con rotación. La rotación usa
   `@Lock(PESSIMISTIC_WRITE)` para serializar read-check-write (evita doble uso).
 - Logout es **global**: el `jti` se genera pero no se persiste, así que se borran
   todos los refresh del usuario (diseño deliberado).
 - Jerarquía: OWNER(4) > ADMIN(3) > CONTABLE(2) > VIEWER(1). No se puede invitar
   a un rol igual o superior al propio.
+
+> Los TTL son defaults del código; el despliegue los fija por `JWT_*` del `.env`
+> (`SECRETS.md` recomienda 15 min / 7 días).
 
 `Source: backend/auth/docs/strategies/STRATEGY_OAUTH2_TENANT.md`,
 `backend/auth/src/main/java/auth/pymes/common/models/enums/RoleName.java`, `docs/GAPS.md`
@@ -161,9 +166,11 @@ migraciones duplicadas: el arranque falla.
 | Crecimiento solo con meses cerrados | No comparar un mes parcial contra uno completo | `backend/core/docs/CORE.md` |
 | Swagger agregado solo para Auth | Core expone su spec propia; `/v3/api-docs/core` en gateway da 404 | `docs/api/README.md` |
 | PWA con routing `hash` | Evita reescrituras en el hosting estático | `frontend/pymes/docs/PWA_OFFLINE.md` |
+| Borde HTTP/TLS fuera del repo | No hay Caddyfile versionado; la config vive en el servidor | `docs/strategies/INFRA_STRATEGY.md` |
 
 ## Ver también
 
+- [CI/CD](ci-cd.md) — pipelines, entorno activo y deriva conocida.
 - [Guía de operación](../guides/operations-guide.md) — despliegue, puertos, runbooks.
 - [Guía de administración](../guides/admin-guide.md) — roles, secretos, configuración.
 - [Contrato API](../api/README.md) — specs OpenAPI generadas desde el código.

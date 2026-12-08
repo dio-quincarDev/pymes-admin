@@ -13,7 +13,7 @@ por dentro y dejar un rastro reproducible de cada hallazgo.
 | Lab | Entregable | Estado |
 |---|---|---|
 | 1 — Aislamiento multi-tenant | [`audit-tenant-isolation.md`](audit-tenant-isolation.md) | Cerrado (5 hallazgos) |
-| 2 — Lógica de negocio | `audit-business-logic.md` | En curso (DS-031 cerrado) |
+| 2 — Lógica de negocio | [`audit-business-logic.md`](audit-business-logic.md) | Cerrado (DS-031, DS-004, DS-008, DS-009, DS-010, DS-011 y DS-030; 0 abiertos) |
 | 3 — Threat model | `threat-model-*.md` | Pendiente |
 | Fase 2 — Escáneres en CI | [`scanners.md`](scanners.md) | Semgrep informativo · Trivy backend bloqueante (deps directas) |
 
@@ -32,6 +32,12 @@ Hallazgos del Lab 2:
 | # | Hallazgo | Estado dinámico |
 |---|---|---|
 | [DS-031](findings/DS-031.md) | El filtro de idempotencia nunca se registró: los POST duplicados pasan | Cerrado con límite (2026-12-06) |
+| [DS-004](findings/DS-004.md) | Una invitación verifica un correo distinto al destinatario | Cerrado (2026-12-06) |
+| [DS-009](findings/DS-009.md) | Un pago de préstamo cancela capital sin desembolso equivalente | Cerrado (2026-12-08) |
+| [DS-010](findings/DS-010.md) | Pagos válidos concurrentes pierden parte de la reducción del saldo | Cerrado (2026-12-08) |
+| [DS-011](findings/DS-011.md) | Las facturas admiten cantidades, importes y descuentos incompatibles | Cerrado (2026-12-08) |
+| [DS-008](findings/DS-008.md) | La idempotencia se reserva después de ejecutar la operación | Cerrado (2026-12-08) |
+| [DS-030](findings/DS-030.md) | Los límites del plan se eluden por invitaciones pendientes y OAuth | Cerrado (2026-12-08), repro rojo→verde 4/4 |
 
 ## Cómo reproducir
 

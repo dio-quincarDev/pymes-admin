@@ -7,6 +7,7 @@ import auth.pymes.common.models.dto.request.RegisterRequest;
 import auth.pymes.common.models.enums.RoleName;
 import auth.pymes.integration.AbstractIntegrationTest;
 import auth.pymes.testutil.TestApiPaths;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -22,10 +23,12 @@ import org.springframework.test.web.servlet.MvcResult;
 import java.util.Map;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -107,7 +110,7 @@ class InvitationServiceIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andReturn();
         String json = result.getResponse().getContentAsString();
-        com.fasterxml.jackson.databind.JsonNode node = objectMapper.readTree(json);
+        JsonNode node = objectMapper.readTree(json);
         return node.get("data").get("accessToken").asText();
     }
 
@@ -169,8 +172,7 @@ class InvitationServiceIntegrationTest extends AbstractIntegrationTest {
     void getInvitationInfo_Success() throws Exception {
         String token = createInvitationAndGetToken(targetEmail, RoleName.ADMIN);
 
-        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-                        .get(TestApiPaths.invitationsTokenInfo(token)))
+        mockMvc.perform(get(TestApiPaths.invitationsTokenInfo(token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.email").value(targetEmail))
                 .andExpect(jsonPath("$.data.tenantName").value("Int Test Corp"));
@@ -185,16 +187,14 @@ class InvitationServiceIntegrationTest extends AbstractIntegrationTest {
                         "VALUES (?, ?, ?, 'ADMIN', (SELECT id FROM users WHERE email = ?), ?, CURRENT_TIMESTAMP - INTERVAL '2 days', CURRENT_TIMESTAMP)",
                 UUID.randomUUID(), tenantId, targetEmail, ownerEmail, expiredToken);
 
-        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-                        .get(TestApiPaths.invitationsTokenInfo(expiredToken)))
+        mockMvc.perform(get(TestApiPaths.invitationsTokenInfo(expiredToken)))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
     @DisplayName("GET /{token}/info — non-existent token → 404")
     void getInvitationInfo_NotFound() throws Exception {
-        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-                        .get(TestApiPaths.invitationsTokenInfo("no-such-token")))
+        mockMvc.perform(get(TestApiPaths.invitationsTokenInfo("no-such-token")))
                 .andExpect(status().isNotFound());
     }
 
@@ -225,7 +225,7 @@ class InvitationServiceIntegrationTest extends AbstractIntegrationTest {
         String acceptedAt = jdbcTemplate.queryForObject(
                 "SELECT accepted_at::text FROM invitations WHERE token = ?",
                 String.class, token);
-        org.assertj.core.api.Assertions.assertThat(acceptedAt).isNotNull();
+        assertThat(acceptedAt).isNotNull();
     }
 
     @Test
@@ -272,5 +272,39 @@ class InvitationServiceIntegrationTest extends AbstractIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(registerRequest)))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("POST /{token}/register — email distinto al invitado → 400, sin usuario ni consumo (DS-004)")
+    void registerAndAccept_EmailMismatch() throws Exception {
+        String token = createInvitationAndGetToken(targetEmail, RoleName.VIEWER);
+        String otherEmail = "int-other-" + uniqueId + "@test.com";
+
+        InvitationRegisterRequest registerRequest = new InvitationRegisterRequest("Intruder", otherEmail, "MemberPass123!");
+        mockMvc.perform(post(TestApiPaths.invitationsTokenRegister(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(registerRequest)))
+                .andExpect(status().isBadRequest());
+
+        // La identidad no verificada no se crea y la invitación no se consume (DS-004)
+        Integer users = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM users WHERE email = ?", Integer.class, otherEmail);
+        assertThat(users).isZero();
+        String acceptedAt = jdbcTemplate.queryForObject(
+                "SELECT accepted_at::text FROM invitations WHERE token = ?", String.class, token);
+        assertThat(acceptedAt).isNull();
+    }
+
+    @Test
+    @DisplayName("POST /{token}/register — mismo correo en mayúsculas → 200 (normalización, DS-004)")
+    void registerAndAccept_EmailCaseInsensitive() throws Exception {
+        String token = createInvitationAndGetToken(targetEmail, RoleName.VIEWER);
+
+        InvitationRegisterRequest registerRequest = new InvitationRegisterRequest("Case User", targetEmail.toUpperCase(), "MemberPass123!");
+        mockMvc.perform(post(TestApiPaths.invitationsTokenRegister(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(registerRequest)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.user.email").value(targetEmail.toLowerCase()));
     }
 }

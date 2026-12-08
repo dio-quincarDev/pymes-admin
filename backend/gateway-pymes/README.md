@@ -1,288 +1,159 @@
-# PyMes Admin - API Gateway
+# API Gateway — PyMes Admin
 
-Spring Cloud Gateway (WebFlux). Punto de entrada unico, validador JWT en el edge, enrutador a microservicios internos.
+Spring Cloud Gateway (WebFlux). Punto de entrada único, validador JWT en el edge y enrutador a los microservicios internos.
 
-[![Spring Cloud](https://img.shields.io/badge/Spring%20Cloud-2023.0.1-6DB33F?logo=spring)](https://spring.io/projects/spring-cloud-gateway)
-[![Java](https://img.shields.io/badge/Java-21-ED8B00?logo=openjdk&logoColor=ffffff)](https://www.oracle.com/java/technologies/downloads/)
-[![Redis](https://img.shields.io/badge/Redis-DC382D?logo=redis&logoColor=ffffff)](https://redis.io/)
+`Source: backend/gateway-pymes/pom.xml`, `backend/gateway-pymes/src/main/resources/application.yaml`, `docker-compose.yml`
 
-Docs: [API contract](../../docs/api/README.md) · [regenerar specs](../../docs/api/README.md#regenerar-un-comando-por-servicio)
+## Responsibility
 
----
+**Hace:** valida JWT (firma + expiración + blacklist Redis), inyecta headers de identidad,
+enruta a `auth` / `core`, mantiene la whitelist de rutas públicas, aplica CORS global y agrega
+Swagger UI.
 
-## Que Hace
+**NO hace:** emitir tokens, persistir datos de negocio ni tocar PostgreSQL. Solo usa Redis para
+la blacklist.
 
-Guardia de seguridad de la plataforma. Todas las peticiones externas pasan por este servicio antes de llegar a auth-service o core-service. Realiza validaciones costosas (firma JWT, blacklist Redis) en el edge para que los microservicios internos no tengan que hacerlo.
+Arquitectura: [`docs/architecture/architecture.md`](../../docs/architecture/architecture.md) · [CI/CD](../../docs/architecture/ci-cd.md).
 
-Responsabilidades:
-- Validacion JWT (firma + expiracion + blacklist Redis)
-- Inyeccion de identidad via headers downstream
-- Enrutamiento a microservicios internos
-- Whitelist de rutas publicas
-- CORS global
-- Swagger UI agregado para todos los servicios
+## Stack
 
----
+| Tecnología | Versión |
+|---|---|
+| Spring Boot | 3.3.10 |
+| Spring Cloud | 2023.0.1 |
+| Java | 21 |
+| WebFlux / Netty | reactivo |
+| ReactiveRedisTemplate | blacklist no bloqueante |
+| JJWT | 0.12.6 |
+| springdoc-openapi | Swagger UI agregado |
 
-## Como Funciona
+## Quick start
 
-### Flujo de Autenticacion (AuthenticationFilter)
-
+```bash
+cd backend/gateway-pymes
+cp .env.example .env
+./mvnw spring-boot:run -Pdev
 ```
-Request externo
-  -> AuthenticationFilter
-    1. RouterValidator.isSecured(path)?
-       - Si es publico: skip auth, continua al downstream
-       - Si es protegido: continua validacion
-    2. Extrae Authorization: Bearer <token>
-       - Sin header o vacio -> 401
-       - Sin prefijo "Bearer " -> 401
-    3. JwtUtils.getClaims(token)
-       - Firma invalida -> 401
-       - Token expirado -> 401
-       - Token malformado -> 401
-    4. Redis blacklist check (ReactiveRedisTemplate)
-       - Token revocado -> 401
-    5. Token valido -> inyecta headers en request downstream:
-       X-User-Id: {userId}
-       X-User-Email: {email}
-       X-Tenant-Id: {tenantId}
-       X-User-Role: {role}
-```
+
+Verificar: `curl http://localhost:8080/actuator/health`.
+Swagger UI: `http://localhost:8080/swagger-ui.html` (en WebFlux `/swagger-ui/index.html` no funciona).
+
+## Configuration
+
+| Variable | Propósito | Ejemplo dev |
+|---|---|---|
+| `JWT_SECRET` | Misma secret que auth (mín. 256 bits) | placeholder |
+| `REDIS_HOST` | Redis para blacklist | `localhost` / `pymes-redis-auth` (Docker) |
+| `AUTH_SERVICE_HOST` | Host interno de auth | `localhost` / `pymes-auth-service` |
+| `CORE_SERVICE_HOST` | Host interno de core | `localhost` / `pymes-core-service` |
+| `CORS_ALLOWED_ORIGINS` | Orígenes permitidos (exactos, no patterns) | `http://localhost:9200` |
+| `SERVER_PORT` | Puerto | `8080` |
+
+Perfiles: `dev` (por defecto), `stg`, `prod` (Swagger deshabilitado).
+
+## Commands
+
+| Comando | Hace |
+|---|---|
+| `./mvnw test -B` | Unitarios + tests de routing con `WebTestClient` / `MockWebServer` (sin Docker) |
+| `./mvnw spring-boot:run -Pdev` | Ejecuta en `:8080` |
+
+## Request flow
 
 ```mermaid
 flowchart LR
     Q["Request externo"] --> RV["RouterValidator<br/>whitelist"]
     RV -->|pública| UP["downstream sin JWT"]
     RV -->|protegida| JW["JwtUtils.getClaims<br/>firma / expiración"]
-    JW --> BL["Redis blacklist<br/>jti revocado"]
+    JW --> BL["Redis blacklist<br/>token revocado"]
     BL --> IH["X-User-Id / Email / Tenant / Role / Plan"]
     IH --> DS["auth:8081 · core:8082"]
 ```
 
-Source: `backend/gateway-pymes/src/main/java/dev/dioquincar/gateway_pymes/filter/AuthenticationFilter.java`, `RouterValidator.java`, `util/JwtUtils.java`.
+`Source: backend/gateway-pymes/src/main/java/dev/dioquincar/gateway_pymes/filter/AuthenticationFilter.java`,
+`RouterValidator.java`, `util/JwtUtils.java`
 
-### RouterValidator (Whitelist)
+1. `RouterValidator.isSecured(path)` decide si la ruta es pública.
+2. Extrae `Authorization: Bearer <token>`; falta de header, prefijo o token → 401.
+3. `JwtUtils.getClaims` valida firma y expiración; token malformado → 401.
+4. Consulta la blacklist en Redis; revocado → 401.
+5. Token válido → inyecta `X-User-Id`, `X-User-Email`, `X-Tenant-Id`, `X-User-Role`, `X-User-Plan`
+   (solo si el valor no es nulo; `set()` sobrescribe intentos de falsificación).
+6. Los refresh tokens no tienen `role` → se rechazan con `401 Access tokens only`.
 
-Rutas que no requieren autenticacion JWT:
+## Identity headers
 
-| Ruta | Servicio |
-|------|----------|
-| /api/v1/auth/register | auth-service |
-| /api/v1/auth/login | auth-service |
-| /api/v1/auth/refresh | auth-service |
-| /api/v1/auth/verify-email | auth-service |
-| /api/v1/auth/resend-verification | auth-service |
-| /api/v1/auth/forgot-password | auth-service |
-| /api/v1/auth/reset-password | auth-service |
-| /api/v1/auth/exchange | auth-service |
-| /api/v1/auth/oauth2/** | auth-service |
-| /api/v1/invitations/*/info | auth-service |
-| /api/v1/invitations/*/register | auth-service |
-| /login/** | auth-service |
-| /oauth2/** | auth-service |
-| /v3/api-docs/** | Agregador |
-| /swagger-ui/** | Agregador |
-| /actuator/** | Monitoreo |
-| /error | — |
+| Header | Tipo | Descripción |
+|---|---|---|
+| `X-User-Id` | String | ID del usuario autenticado |
+| `X-User-Email` | String | Email (subject del JWT) |
+| `X-Tenant-Id` | String | Tenant activo |
+| `X-User-Role` | String | Rol jerárquico |
+| `X-User-Plan` | String | Plan FREE/PRO del tenant activo |
 
-### Identity Headers (Contrato)
+Los microservicios internos deben rechazar tráfico que no provenga del gateway o que intente
+suplantar estos headers desde el exterior.
 
-Gateway -> Microservicio:
+## Routes
 
-| Header | Tipo | Descripcion |
-|--------|------|-------------|
-| X-User-Id | Long | ID del usuario autenticado |
-| X-User-Email | String | Email (subject del JWT) |
-| X-Tenant-Id | Long | Tenant activo |
-| X-User-Role | String | Rol jerarquico |
-| X-User-Plan | String | Plan FREE/PRO del tenant activo |
+| Prefijo | Seguridad | Destino |
+|---|---|---|
+| `/api/v1/core/**` | JWT + Redis | `core-service:8082` (62 operaciones) |
+| `/api/v1/auth/**` | whitelist parcial | `auth-service:8081` |
+| `/api/v1/**` (resto) | JWT + Redis | `auth-service:8081` |
+| `/oauth2/**`, `/login/**` | pública | `auth-service:8081` |
+| `/v3/api-docs/auth`, `/swagger-ui.html` | pública | agregador |
 
-> Refresh tokens no tienen `role` → Gateway rechaza con `401 Access tokens only` (`AuthenticationFilter:66`). Evita usar refresh como access.
+La ruta de Core se define **antes** que la genérica de Auth para que `/api/v1/core/**` no sea
+capturada por `Path=/api/v1/**` — ver [`docs/CORE_ROUTE.md`](./docs/CORE_ROUTE.md).
 
-Los microservicios internos deben rechazar trafico que no provenga del Gateway o que intente suplantar estos headers desde el exterior.
+Rutas públicas: `/api/v1/auth/{register,login,refresh,verify-email,resend-verification,forgot-password,reset-password,exchange,oauth2/**}`,
+`/api/v1/invitations/*/{info,register}`, `/login/**`, `/oauth2/**`, `/v3/api-docs/**`,
+`/swagger-ui/**`, `/actuator/**`, `/error`.
 
-### Rutas configuradas
+## CORS
 
-| Tipo | Prefijo | Seguridad | Destino |
-|------|---------|-----------|---------|
-| Core | /api/v1/core/** | JWT + Redis | core-service:8082 (62 API operations — `docs/api/openapi-core.json`: setup + costos + analytics) |
-| Publicas Auth | /api/v1/auth/register, /login, /refresh, /verify-email, /resend-verification, /forgot-password, /reset-password, /exchange, /auth/oauth2/intent, /invitations/*/info, /invitations/*/register | Ninguna | auth-service:8081 |
-| Publicas OAuth2 | /oauth2/**, /login/oauth2/**, /login/** | Ninguna | auth-service:8081 |
-| Protegidas | /api/v1/auth/logout, /me, /tenants/**, /invitations/** (excepto `*/info`/`*/register` públicas) | JWT + Redis | auth-service:8081 |
-| Swagger | /v3/api-docs/auth, /swagger-ui.html | Ninguna | Agregador |
-
-### CORS
-
-Configurado via `globalcors` en `application.yaml`:
-
-```yaml
-globalcors:
-  add-to-simple-url-handler-mapping: true
-  cors-configurations:
-    '[/**]':
-      allowed-origins: "${CORS_ALLOWED_ORIGINS}" # exacto, no patterns (fix 2026-07-16)
-      allowed-methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
-      allowed-headers: "*"
-      allow-credentials: true
-default-filters:
-  - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials
-```
-
-Doble capa (fix 2026-07-16 / 2026-08-11): Gateway responde OPTIONS preflight `200 + ACAO`; auth-service (`WebCorsConfig` con `setAllowedOrigins` exacto) añade ACAO a requests reales `POST/GET`. `allowed-origin-patterns` + `allowCredentials(true)` no matchea — usar `allowed-origins` exacto. Ver `docs/DAILY_REPORTS_GATEWAY_SOLUTIONS.md`.
-
----
-
-## Stack Tecnico
-
-Spring Cloud Gateway / WebFlux / Netty / ReactiveRedisTemplate / JJWT / Lombok / springdoc-openapi (Swagger UI)
-
-### Recursos
-
-- Heap: 384MB (reactivo, no bloquea hilos)
-- Redis: ReactiveRedisTemplate (operaciones no bloqueantes)
-- Red: Solo Gateway expuesto externamente via Caddy (`proxy-caddy-network`). Comunicacion interna en `pymes-internal-network`.
-
----
-
-## Suite de Pruebas
-
-### Ejecucion
-
-```bash
-./mvnw test -B
-```
-
-No requiere Docker. Todos los tests son unitarios con mocks.
-
-### Cobertura
-
-| Archivo | Tests | Que valida |
-|---------|-------|------------|
-| `AuthenticationFilterTest` | 9 | Whitelist, 401 en token faltante/invalido/expirado/revocado/refresh-rechazado, inyeccion de headers (incl. X-User-Plan) |
-| `RouterValidatorTest` | 22 | Rutas publicas vs protegidas (17 open = auth 8 + invitations 2 + oauth/login 2 + swagger 2 + actuator 1 + error 1 + 6 secured + 1 query string) |
-| `JwtUtilsTest` | 5 | JWT valido, expirado, firma invalida, malformado, isInvalid wrapper |
-| `GatewayPymesApplicationTests` | 1 | Context carga sin errores |
-| **Total** | **37** | — (9+22+5+1) |
-
-### Detalle de Tests
-
-**AuthenticationFilterTest** (9 tests):
-- `whitelistedPathSkipsAuth` - Ruta publica no ejecuta validacion JWT
-- `missingAuthHeaderReturns401` - Sin header Authorization retorna 401
-- `invalidBearerTokenReturns401` - Bearer con token vacio retorna 401
-- `expiredTokenReturns401` - Token expirado retorna 401
-- `revokedTokenReturns401` - Token valido pero en blacklist Redis retorna 401
-- `validTokenWithNullClaimsSetsNullHeaders` - Claims nulos setean headers nulos
-- `validTokenInjectsClaimHeaders` - Happy path: headers X-User-Id, X-User-Email, X-Tenant-Id, X-User-Role, X-User-Plan inyectados correctamente
-- `refreshTokenRejectedReturns401` - Token sin `role` (refresh) rechazado `401 Access tokens only`
-- `authorizationHeaderNullValueReturns401` - Header presente con valor null → 401
-
-**RouterValidatorTest** (22 cases parametrizados):
-- 17 rutas publicas verificadas (auth 8: register/login/refresh/verify-email/resend-verification/forgot/reset/exchange + oauth2/intent + invitations 2: */info|*/register + login/oauth2 + swagger 2 + actuator + error)
-- 6 rutas protegidas verificadas (core/**, users/me, logout, tenants/invitations protegidas)
-- 1 ruta con query string (`/verify-email?token=abc`)
-
-**JwtUtilsTest** (5 tests):
-- Token con firma correcta y expiry futuro -> subject extraido
-- Token expirado -> excepcion
-- Firma con secret distinta -> excepcion
-- Token malformado -> excepcion
-- `isInvalid()` wrapper -> delegado a `getClaims()`
-
-### Infraestructura
-
-- JUnit 5 + Mockito (`@ExtendWith(MockitoExtension.class)`)
-- Sin Testcontainers (el gateway no tiene DB, Redis mockeado en tests)
-- `application-test.yaml` con valores dummy: `JWT_SECRET`, `REDIS_HOST: localhost`, `AUTH_SERVICE_HOST: localhost`
-
-### Archivos de Test
-
-```
-src/test/java/dev/dioquincar/gateway_pymes/
-├── GatewayPymesApplicationTests.java       # Context load (1 test)
-├── filter/
-│   ├── AuthenticationFilterTest.java       # 9 tests
-│   └── RouterValidatorTest.java            # 22 cases (parametrizados, 17 open)
-└── util/
-    └── JwtUtilsTest.java                   # 5 tests
-```
-
-### Gaps Conocidos
-
-- Sin integration tests. No hay tests de routing end-to-end, CORS, o actuator.
-- `JwtUtils.isInvalid()` no tiene test dedicado (wrapper de 2 lineas sobre getClaims).
-- `SwaggerAggregatorConfig` no tiene tests.
-- Sin test para esquemas de auth no-Bearer (Basic, etc.).
-- Tests usan `.block()` en vez de `StepVerifier` (funcional pero no idiomatico reactive).
-- Sin test para header Authorization con valor null (key presente, value null).
-
----
+`globalcors` con `allowed-origins` **exactos** (no `allowed-origin-patterns`, que no matchea con
+`allowCredentials(true)`) y `DedupeResponseHeader`. Doble capa: el gateway responde el preflight
+OPTIONS y auth-service añade ACAO en las requests reales. Ver
+[`docs/DAILY_REPORTS_GATEWAY_SOLUTIONS.md`](./docs/DAILY_REPORTS_GATEWAY_SOLUTIONS.md).
 
 ## Swagger UI
 
-Punto unico de acceso a documentacion de todos los microservicios via dropdown:
+| URL | Descripción |
+|---|---|
+| `http://localhost:8080/swagger-ui.html` | UI (recomendado) |
+| `http://localhost:8080/v3/api-docs/auth` | Spec de Auth |
+| `http://localhost:8080/v3/api-docs/swagger-config` | Config del dropdown |
 
-| URL | Descripcion |
-|-----|-------------|
-| http://localhost:8080/swagger-ui.html | UI (recomendado) |
-| http://localhost:8080/webjars/swagger-ui/index.html | Path real del JAR |
-| http://localhost:8080/v3/api-docs/auth | JSON OpenAPI auth-service |
-| http://localhost:8080/v3/api-docs/swagger-config | Config del dropdown |
+**Partial:** el agregador solo incluye Auth; `/v3/api-docs/core` da 404 desde el gateway. El spec
+de Core se captura directo del contenedor — ver [`docs/api/README.md`](../../docs/api/README.md).
 
-En WebFlux, `/swagger-ui/index.html` no funciona. Usar siempre `/swagger-ui.html`.
+Para agregar un servicio: definir `springdoc.api-docs.path` en el servicio, añadir la ruta en
+`application.yaml` y la entrada en `SwaggerAggregatorConfig.java`.
 
-### Agregar un nuevo microservicio
+## Tests and quality
 
-1. En el servicio: definir `springdoc.api-docs.path: /v3/api-docs/{nombre}`
-2. En Gateway: agregar ruta en `application.yaml` y perfiles
-3. En `SwaggerAggregatorConfig.java`: agregar entrada al Set de URLs
+`AuthenticationFilterTest`, `RouterValidatorTest`, `JwtUtilsTest`, `GatewayPymesApplicationTests`,
+`GatewayIntegrationTest` (routing, CORS, security headers, actuator con `WebTestClient` +
+`MockWebServer`) y `SwaggerAggregatorConfigTest`. No requieren Docker. Los conteos se consultan
+en los reportes de CI. Gaps: los tests usan `.block()` en vez de `StepVerifier`; sin tests para
+esquemas de auth no-Bearer.
 
----
+## Security / auth
 
-## CI/CD
+[`security/audit-tenant-isolation.md`](../../security/audit-tenant-isolation.md) ·
+[`security/scanners.md`](../../security/scanners.md) · [`SECURITY.md`](../../SECURITY.md).
 
-GitHub Actions ejecuta tests unitarios en cada PR a main/develop/feature/*. Docker images multi-arch (AMD64/ARM64) se buildean y pushean en CD.
+## Status
 
-| Rama | Pipeline | Deploy |
-|------|----------|--------|
-| `feature/*` | CI (build + test) | Ninguno |
-| `develop` | CI + CD | Staging |
-| `main` | CI + CD | Produccion |
+**Implemented** (entorno activo: staging). CORS resuelto: el 403 real venía del perfil Maven
+`dev` horneado en auth-service, no del gateway; el perfil se inyecta en runtime con
+`SPRING_PROFILES_ACTIVE`.
 
----
+## Docs
 
-## Configuracion
+- Portal MkDocs (`mkdocs.yml`) · [API contract](../../docs/api/README.md) · [CI/CD](../../docs/architecture/ci-cd.md)
+- Propias: [`backend/gateway-pymes/docs/`](./docs/README.md)
 
-### Perfiles
-
-| Perfil | Proposito | Comando |
-|--------|-----------|---------|
-| dev | Local (localhost, DEBUG) | `./mvnw spring-boot:run -Pdev` |
-| stg | Staging (red interna, INFO) | `./mvnw package -Pstg` |
-| prod | Produccion (WARN, Swagger deshabilitado) | `./mvnw package -Pprod` |
-
-### Variables de Entorno
-
-| Variable | Descripcion | Ejemplo |
-|----------|-------------|---------|
-| JWT_SECRET | Misma secret que auth-service (min 256 bits) | (inyectar via Secret) |
-| REDIS_HOST | Host Redis para blacklist | localhost (dev) / pymes-redis-auth (docker) |
-| AUTH_SERVICE_HOST | Host interno auth-service | localhost (dev) / pymes-auth-service (docker) |
-| CORS_ALLOWED_ORIGINS | Origenes permitidos | http://localhost:9200 (dev) |
-| SERVER_PORT | Puerto | 8080 |
-
----
-
-## Known Issues
-
-**CORS (Spring Cloud Gateway 3.2.0+)**: Bug conocido donde OPTIONS (preflight) funciona pero POST retorna 403 "Invalid CORS request". El procesador interno de CORS de Spring intercepta antes de que `globalcors` procese. **Resuelto 2026-08-11**: el 403 real venía del perfil Maven `dev` horneado en el auth-service (`allowed-origins: localhost`), no del gateway. El perfil de ejecución ahora se inyecta en runtime via `SPRING_PROFILES_ACTIVE`. Ver `docs/DAILY_REPORTS_GATEWAY_SOLUTIONS.md` — 2026-08-11.
-
----
-
-## Estado
-
-Production-Ready
-
-[![Build](https://github.com/dio-quincarDev/pymes-admin/actions/workflows/ci.yml/badge.svg)](https://github.com/dio-quincarDev/pymes-admin/actions)
-[![WebFlux](https://img.shields.io/badge/WebFlux-Reactivo-6DB33F?logo=spring)](https://docs.spring.io/spring-framework/docs/web/reactive-web/)
+**License:** Apache 2.0 — see [`LICENSE`](../../LICENSE). Última verificación: 2026-12-08.
