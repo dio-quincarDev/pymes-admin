@@ -105,7 +105,7 @@ public class PrestamoServiceImpl implements PrestamoService {
     @Transactional
     @CacheEvict(cacheNames = {"prestamos", "costos"}, allEntries = true)
     public PagoPrestamoResponse registrarPago(UUID id, UUID tenantId, PagoPrestamoRequest request) {
-        var prestamo = getPrestamo(id, tenantId);
+        var prestamo = getPrestamoForUpdate(id, tenantId);
 
         // DS-009: el desglose del cliente no se valida en el DTO; se imponen los invariantes acá
         if (prestamo.getStatus() != EstadoPrestamo.ACTIVO) {
@@ -165,6 +165,17 @@ public class PrestamoServiceImpl implements PrestamoService {
 
     private Prestamo getPrestamo(UUID id, UUID tenantId) {
         var prestamo = prestamoRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Prestamo not found: " + id));
+        if (!prestamo.getTenantId().equals(tenantId)) {
+            throw new ResourceNotFoundException("Prestamo not found: " + id);
+        }
+        return prestamo;
+    }
+
+    // DS-010: mismo chequeo de tenant, pero con lock pesimista — registrarPago es el único
+    // read-modify-write del saldo; el resto de las lecturas sigue sin lock
+    private Prestamo getPrestamoForUpdate(UUID id, UUID tenantId) {
+        var prestamo = prestamoRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Prestamo not found: " + id));
         if (!prestamo.getTenantId().equals(tenantId)) {
             throw new ResourceNotFoundException("Prestamo not found: " + id);

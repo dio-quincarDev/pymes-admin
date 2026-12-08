@@ -21,7 +21,7 @@ el Lab 1.
 | [DS-004](findings/DS-004.md) | Una invitación verifica un correo distinto al destinatario | Alta | Registro e identidad | Cerrado (2026-12-06) |
 | DS-008 | La idempotencia se reserva después de ejecutar la operación | Alta | Concurrencia y duplicados | Abierto |
 | [DS-009](findings/DS-009.md) | Un pago de préstamo cancela capital sin desembolso equivalente | Alta | Integridad financiera | Cerrado (2026-12-08) |
-| DS-010 | Pagos válidos concurrentes pierden parte de la reducción del saldo | Alta | Concurrencia financiera | Abierto |
+| [DS-010](findings/DS-010.md) | Pagos válidos concurrentes pierden parte de la reducción del saldo | Alta | Concurrencia financiera | Cerrado (2026-12-08), repro de integración pendiente |
 | DS-011 | Las facturas admiten cantidades, importes y descuentos incompatibles | Alta | Validación del dominio | Abierto |
 | DS-030 | Los límites del plan se eluden por invitaciones pendientes y OAuth | Media | Reglas de negocio y planes | Abierto |
 

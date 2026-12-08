@@ -111,7 +111,7 @@ class PrestamoServiceImplTest {
     void registrarPago_reducesRemainingBalance() {
         var tenantId = UUID.randomUUID();
         var prestamo = prestamo(tenantId, new BigDecimal("5000"), new BigDecimal("3000"));
-        when(prestamoRepository.findById(prestamo.getId())).thenReturn(Optional.of(prestamo));
+        when(prestamoRepository.findByIdForUpdate(prestamo.getId())).thenReturn(Optional.of(prestamo));
         var pago = PagoPrestamo.builder()
                 .id(UUID.randomUUID())
                 .loanId(prestamo.getId())
@@ -137,7 +137,7 @@ class PrestamoServiceImplTest {
     void registrarPago_marksLoanPaidWhenBalanceReachesZero() {
         var tenantId = UUID.randomUUID();
         var prestamo = prestamo(tenantId, new BigDecimal("5000"), new BigDecimal("500"));
-        when(prestamoRepository.findById(prestamo.getId())).thenReturn(Optional.of(prestamo));
+        when(prestamoRepository.findByIdForUpdate(prestamo.getId())).thenReturn(Optional.of(prestamo));
         var pago = PagoPrestamo.builder()
                 .id(UUID.randomUUID())
                 .loanId(prestamo.getId())
