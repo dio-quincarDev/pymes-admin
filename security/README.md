@@ -13,7 +13,7 @@ por dentro y dejar un rastro reproducible de cada hallazgo.
 | Lab | Entregable | Estado |
 |---|---|---|
 | 1 — Aislamiento multi-tenant | [`audit-tenant-isolation.md`](audit-tenant-isolation.md) | Cerrado (5 hallazgos) |
-| 2 — Lógica de negocio | [`audit-business-logic.md`](audit-business-logic.md) | En curso (DS-031, DS-004 y DS-009 cerrados; DS-010 en verificación; 3 abiertos) |
+| 2 — Lógica de negocio | [`audit-business-logic.md`](audit-business-logic.md) | En curso (DS-031, DS-004, DS-009 y DS-010 cerrados; 3 abiertos) |
 | 3 — Threat model | `threat-model-*.md` | Pendiente |
 | Fase 2 — Escáneres en CI | [`scanners.md`](scanners.md) | Semgrep informativo · Trivy backend bloqueante (deps directas) |
 
@@ -34,7 +34,7 @@ Hallazgos del Lab 2:
 | [DS-031](findings/DS-031.md) | El filtro de idempotencia nunca se registró: los POST duplicados pasan | Cerrado con límite (2026-12-06) |
 | [DS-004](findings/DS-004.md) | Una invitación verifica un correo distinto al destinatario | Cerrado (2026-12-06) |
 | [DS-009](findings/DS-009.md) | Un pago de préstamo cancela capital sin desembolso equivalente | Cerrado (2026-12-08) |
-| [DS-010](findings/DS-010.md) | Pagos válidos concurrentes pierden parte de la reducción del saldo | Cerrado (2026-12-08), repro de integración pendiente |
+| [DS-010](findings/DS-010.md) | Pagos válidos concurrentes pierden parte de la reducción del saldo | Cerrado (2026-12-08) |
 
 ## Cómo reproducir
 
