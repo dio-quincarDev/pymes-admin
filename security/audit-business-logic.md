@@ -19,7 +19,7 @@ el Lab 1.
 | # | Hallazgo (DEXA) | Severidad | Área | Estado dinámico |
 |---|---|---|---|---|
 | [DS-004](findings/DS-004.md) | Una invitación verifica un correo distinto al destinatario | Alta | Registro e identidad | Cerrado (2026-12-06) |
-| DS-008 | La idempotencia se reserva después de ejecutar la operación | Alta | Concurrencia y duplicados | Abierto |
+| [DS-008](findings/DS-008.md) | La idempotencia se reserva después de ejecutar la operación | Alta | Concurrencia y duplicados | Cerrado (2026-12-08), repro concurrente pendiente |
 | [DS-009](findings/DS-009.md) | Un pago de préstamo cancela capital sin desembolso equivalente | Alta | Integridad financiera | Cerrado (2026-12-08) |
 | [DS-010](findings/DS-010.md) | Pagos válidos concurrentes pierden parte de la reducción del saldo | Alta | Concurrencia financiera | Cerrado (2026-12-08) |
 | [DS-011](findings/DS-011.md) | Las facturas admiten cantidades, importes y descuentos incompatibles | Alta | Validación del dominio | Cerrado (2026-12-08) |
