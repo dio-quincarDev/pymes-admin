@@ -62,6 +62,7 @@ nav:
       - Core (generado): api/core.md
   - Arquitectura:
       - Arquitectura (mapa): docs/architecture/architecture.md
+      - CI/CD: docs/architecture/ci-cd.md
       - Servicios:
           - Auth: backend/auth/README.md
           - Gateway: backend/gateway-pymes/README.md

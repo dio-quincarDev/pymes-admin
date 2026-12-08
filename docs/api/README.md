@@ -29,20 +29,30 @@ docker exec pymes-core-service wget -qO- http://localhost:8082/v3/api-docs/core 
 npx -y @redocly/cli@latest lint docs/api/openapi-auth.json docs/api/openapi-core.json
 ```
 
-## Estado de la validación (2026-11-22)
+## Estado de la validación (2026-12-08)
 
 | Ítem | Auth | Core |
 |------|------|------|
 | OpenAPI | 3.1.0 | 3.1.0 |
-| Paths | 23 | 34 |
+| Paths / operaciones | 23 / 25 | 34 / 62 |
 | Schemas | 43 | 38 |
 | Refs rotos | 0 | 0 |
 | `securitySchemes` | `bearerAuth` | none (el core confía en los headers del gateway) |
-| Errores `struct` del generador | 2 (`name`/`in` dentro de `bearerAuth`, inválido en 3.1) | 0 |
-| Warnings | `server.url: localhost`, 25 endpoints sin 4xx | `server.url: localhost`, ~34 endpoints sin 4xx |
 
-Los errores `struct` y los warnings **vienen de SpringDoc**, no del contrato real. No se
-parchean a mano: requieren anotaciones en el código (ver regla 7 de la skill de documentación).
+`npx -y @redocly/cli@latest lint docs/api/openapi-*.json` sobre los specs tal como los genera
+SpringDoc: **64 errores y 93 warnings**. Desglose por regla:
+
+| Regla | Cantidad | Origen |
+|-------|----------|--------|
+| `security-defined` | 62 | Core no declara esquema de seguridad propio (decisión de arquitectura, no un defecto del contrato) |
+| `struct` | 2 | `name`/`in` dentro de `bearerAuth`, inválido en OpenAPI 3.1 — lo emite SpringDoc |
+| `operation-4xx-response` | 87 | SpringDoc no declara respuestas 4xx en las operaciones |
+| `no-ambiguous-paths` | 2 | Paths con parámetros solapados |
+| `no-duplicated-tag-names` / `info-license` | 2 | Metadatos del generador |
+
+Los errores y warnings **vienen de SpringDoc**, no del contrato real. No se parchean a mano:
+requieren anotaciones en el código (ver regla 7 de la skill de documentación). Queda como
+**Partial** documentado; la regeneración y su lint son un cambio separado con aprobación.
 
 ## Contrato de autenticación (verificado en código)
 

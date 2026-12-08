@@ -1,7 +1,12 @@
 # Seguridad
 
+> **Última verificación:** 2026-12-08 · **Estado:** Labs 1 y 2 cerrados (0 hallazgos abiertos) ·
+> Entorno activo: staging (`develop`).
+
 Pymeq es un SaaS multi-tenant en desarrollo. La seguridad se documenta y se prueba contra el
 stack real, no solo con análisis estático.
+
+`Source: security/README.md`, `docs/architecture/ci-cd.md`, `.github/workflows/ci.yml`
 
 ## Reportar una vulnerabilidad
 
@@ -26,10 +31,15 @@ entornos de terceros.
 
 ## Documentación
 
-- [Auditoría de aislamiento multi-tenant (Lab 1)](security/audit-tenant-isolation.md)
-- [Índice de hallazgos](security/README.md)
-- [Escáneres en CI](security/scanners.md)
+- [Auditoría de aislamiento multi-tenant (Lab 1, cerrado)](security/audit-tenant-isolation.md)
+- [Auditoría de lógica de negocio (Lab 2, cerrado)](security/audit-business-logic.md)
+- [Índice de hallazgos DS-001…DS-031](security/README.md)
+- [Escáneres en CI (Semgrep informativo · Trivy bloqueante)](security/scanners.md)
+- [Flujo de CI/CD](docs/architecture/ci-cd.md)
 - [Gestión de secretos](deployment/SECRETS.md)
+- [Diferencias documento/código](docs/GAPS.md)
 
-La línea base de los hallazgos es la auditoría externa de **DEXA Panamá** (2026-10-31). La
-reproducción dinámica, la remediación y los tests de regresión son trabajo propio.
+La línea base de los hallazgos es la auditoría externa de **DEXA Panamá** (análisis estático del
+commit `759f6d00`, 2026-10-31). La reproducción dinámica, la remediación y los tests de
+regresión son trabajo propio. Los scripts de reproducción son **solo para entorno local**
+(usuarios `@audit-test.local`); no ejecutarlos contra staging ni producción.
