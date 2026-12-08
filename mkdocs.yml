@@ -93,6 +93,7 @@ nav:
           - DS-010 — Pagos concurrentes pierden la reducción: security/findings/DS-010.md
           - DS-011 — Facturas admiten importes incompatibles: security/findings/DS-011.md
           - DS-008 — Idempotencia se reserva después de ejecutar: security/findings/DS-008.md
+          - DS-030 — Cupos del plan eludidos: security/findings/DS-030.md
   - Guías:
       - Usuario: docs/guides/user-guide.md
       - Administración: docs/guides/admin-guide.md

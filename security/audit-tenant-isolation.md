@@ -234,10 +234,8 @@ Cada finding tiene su snapshot de código y su test de regresión en `findings/D
 
 ## Pendientes
 
-- **Lab 2:** DS-004, DS-008, DS-009, DS-010, DS-011, DS-030 (abuso de lógica de negocio) y
-  DS-031 (idempotencia inerte, hallado en Fase 2 y ya cerrado).
-  Incluye verificar si `IdempotencyFilter` está inerte por el mismo patrón de
-  `@ConditionalOnBean` que `CacheConfig`.
+- **Lab 2:** cerrado (DS-004, DS-008, DS-009, DS-010, DS-011 y DS-030; DS-031, hallado en
+  Fase 2, ya estaba cerrado). Ver `audit-business-logic.md` y `findings/`.
 - **Lab 3:** threat model del usuario sin empresa (flujo DS-002).
 
 ---

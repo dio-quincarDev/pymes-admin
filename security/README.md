@@ -13,7 +13,7 @@ por dentro y dejar un rastro reproducible de cada hallazgo.
 | Lab | Entregable | Estado |
 |---|---|---|
 | 1 — Aislamiento multi-tenant | [`audit-tenant-isolation.md`](audit-tenant-isolation.md) | Cerrado (5 hallazgos) |
-| 2 — Lógica de negocio | [`audit-business-logic.md`](audit-business-logic.md) | En curso (DS-031, DS-004, DS-008, DS-009, DS-010 y DS-011 cerrados; 1 abierto) |
+| 2 — Lógica de negocio | [`audit-business-logic.md`](audit-business-logic.md) | En curso (DS-031, DS-004, DS-008, DS-009, DS-010 y DS-011 cerrados; DS-030 en verificación; 0 abiertos) |
 | 3 — Threat model | `threat-model-*.md` | Pendiente |
 | Fase 2 — Escáneres en CI | [`scanners.md`](scanners.md) | Semgrep informativo · Trivy backend bloqueante (deps directas) |
 
@@ -37,6 +37,7 @@ Hallazgos del Lab 2:
 | [DS-010](findings/DS-010.md) | Pagos válidos concurrentes pierden parte de la reducción del saldo | Cerrado (2026-12-08) |
 | [DS-011](findings/DS-011.md) | Las facturas admiten cantidades, importes y descuentos incompatibles | Cerrado (2026-12-08) |
 | [DS-008](findings/DS-008.md) | La idempotencia se reserva después de ejecutar la operación | Cerrado (2026-12-08) |
+| [DS-030](findings/DS-030.md) | Los límites del plan se eluden por invitaciones pendientes y OAuth | Cerrado (2026-12-08), repro concurrente pendiente |
 
 ## Cómo reproducir
 

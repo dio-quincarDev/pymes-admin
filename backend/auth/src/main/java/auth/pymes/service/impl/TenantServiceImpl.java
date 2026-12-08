@@ -104,24 +104,38 @@ public class TenantServiceImpl implements TenantService {
         UserEntity user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResourceNotFoundException(USER_NOT_FOUND_BY_EMAIL, email));
 
+        Tenant tenant = createFreeTenantForOwner(user.getId(), request.name(), request.slug(), request.industry());
+
+        log.info("Usuario {} creó tenant {} ({})", user.getEmail(), tenant.getName(), tenant.getId());
+
+        return tenantMapper.toResponse(tenant);
+    }
+
+    @Override
+    @Transactional
+    public Tenant createFreeTenantForOwner(UUID userId, String name, String slug, String industry) {
+        // DS-030: única puerta de creación FREE — el cupo de OWNER(1) se valida acá, no en cada caller.
+        // Lock sobre el usuario: el flujo OAuth y el local no pueden crear dos FREE en carrera.
+        UserEntity user = userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new ResourceNotFoundException(USER_NOT_FOUND_BY_ID, userId));
+
         long freeTenantsCount = userTenantRepository.countByUserIdAndRole(user.getId(), RoleName.OWNER);
         if (freeTenantsCount >= 1) {
             throw new InvalidInputException(FREE_PLAN_LIMIT_REACHED);
         }
 
-        if (tenantRepository.existsBySlug(request.slug())) {
-            throw new DuplicateResourceException(TENANT_ALREADY_EXISTS, request.slug());
+        if (tenantRepository.existsBySlug(slug)) {
+            throw new DuplicateResourceException(TENANT_ALREADY_EXISTS, slug);
         }
 
         Tenant tenant = Tenant.builder()
-                .name(request.name())
-                .slug(request.slug())
-                .industry(request.industry())
+                .name(name)
+                .slug(slug)
+                .industry(industry)
                 .plan(PlanName.FREE)
                 .maxUsers(1)
                 .isActive(true)
                 .build();
-
         tenant = tenantRepository.save(tenant);
 
         UserTenant userTenant = UserTenant.builder()
@@ -134,9 +148,7 @@ public class TenantServiceImpl implements TenantService {
 
         userTenantRepository.save(userTenant);
 
-        log.info("Usuario {} creó tenant {} ({})", user.getEmail(), tenant.getName(), tenant.getId());
-
-        return tenantMapper.toResponse(tenant);
+        return tenant;
     }
 
     @Override

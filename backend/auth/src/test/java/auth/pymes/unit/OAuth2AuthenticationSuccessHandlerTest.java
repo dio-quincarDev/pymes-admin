@@ -12,6 +12,8 @@ import auth.pymes.repositories.UserTenantRepository;
 import auth.pymes.service.AuditService;
 import auth.pymes.service.JwtService;
 import auth.pymes.service.OAuth2IntentService;
+import auth.pymes.service.TenantService;
+import auth.pymes.utils.exception.custom.DuplicateResourceException;
 import auth.pymes.utils.exception.custom.ResourceNotFoundException;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -40,6 +42,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.mockito.Mockito.lenient;
+import static auth.pymes.utils.exception.CodigoError.TENANT_ALREADY_EXISTS;
 
 @ExtendWith(MockitoExtension.class)
 class OAuth2AuthenticationSuccessHandlerTest {
@@ -58,6 +61,9 @@ class OAuth2AuthenticationSuccessHandlerTest {
 
     @Mock
     private OAuth2IntentService oauth2IntentService;
+
+    @Mock
+    private TenantService tenantService;
 
     @Mock
     private AuditService auditService;
@@ -105,8 +111,7 @@ class OAuth2AuthenticationSuccessHandlerTest {
         when(userRepository.findByEmail("test@gmail.com")).thenReturn(Optional.of(mockUser));
         when(oauth2IntentService.getIntent("intent-123"))
                 .thenReturn(Optional.of(new OAuth2IntentRequest("Test Corp", "test-corp")));
-        when(tenantRepository.findBySlug("test-corp")).thenReturn(Optional.empty());
-        
+
         Tenant savedTenant = Tenant.builder()
                 .id(UUID.randomUUID())
                 .name("Test Corp")
@@ -114,15 +119,13 @@ class OAuth2AuthenticationSuccessHandlerTest {
                 .plan(PlanName.FREE)
                 .isActive(true)
                 .build();
-        when(tenantRepository.save(any(Tenant.class))).thenReturn(savedTenant);
-        when(userTenantRepository.save(any(UserTenant.class))).thenReturn(null);
-        
+        when(tenantService.createFreeTenantForOwner(any(), any(), any(), any())).thenReturn(savedTenant);
+
         handler.onAuthenticationSuccess(request, response, authentication);
-        
+
         verify(oauth2IntentService).getIntent("intent-123");
         verify(oauth2IntentService).deleteIntent("intent-123");
-        verify(tenantRepository).save(argThat(t ->
-                t.getName().equals("Test Corp") && t.getSlug().equals("test-corp")));
+        verify(tenantService).createFreeTenantForOwner(eq(mockUser.getId()), eq("Test Corp"), eq("test-corp"), isNull());
         verify(auditService).record(eq("TENANT_CREATED"), eq(savedTenant.getId()), eq(mockUser.getId()),
                 eq("TENANT"), eq(savedTenant.getId()), argThat(d -> "GOOGLE".equals(d.get("provider"))), eq(request));
         verify(auditService).record(eq("LOGIN"), eq(savedTenant.getId()), eq(mockUser.getId()),
@@ -149,13 +152,8 @@ class OAuth2AuthenticationSuccessHandlerTest {
         when(userRepository.findByEmail("test@gmail.com")).thenReturn(Optional.of(mockUser));
         when(oauth2IntentService.getIntent("intent-123"))
                 .thenReturn(Optional.of(new OAuth2IntentRequest("Test Corp", "test-corp")));
-
-        Tenant existingTenant = Tenant.builder()
-                .id(UUID.randomUUID())
-                .name("Test Corp")
-                .slug("test-corp")
-                .build();
-        when(tenantRepository.findBySlug("test-corp")).thenReturn(Optional.of(existingTenant));
+        when(tenantService.createFreeTenantForOwner(any(), any(), any(), any()))
+                .thenThrow(new DuplicateResourceException(TENANT_ALREADY_EXISTS, "test-corp"));
 
         handler.onAuthenticationSuccess(request, response, authentication);
 
@@ -190,7 +188,6 @@ class OAuth2AuthenticationSuccessHandlerTest {
         when(userRepository.findByEmail("test@gmail.com")).thenReturn(Optional.of(mockUser));
         when(oauth2IntentService.getIntent("intent-123"))
                 .thenReturn(Optional.of(new OAuth2IntentRequest("Test Corp", "test-corp")));
-        when(tenantRepository.findBySlug("test-corp")).thenReturn(Optional.empty());
 
         Tenant savedTenant = Tenant.builder()
                 .id(UUID.randomUUID())
@@ -199,8 +196,7 @@ class OAuth2AuthenticationSuccessHandlerTest {
                 .plan(PlanName.FREE)
                 .isActive(true)
                 .build();
-        when(tenantRepository.save(any(Tenant.class))).thenReturn(savedTenant);
-        when(userTenantRepository.save(any(UserTenant.class))).thenReturn(null);
+        when(tenantService.createFreeTenantForOwner(any(), any(), any(), any())).thenReturn(savedTenant);
         when(jwtService.generateAccessToken(any(), any(), any(), any())).thenReturn("access-token");
         when(jwtService.generateRefreshToken(any())).thenReturn("refresh-token");
 
@@ -221,21 +217,19 @@ class OAuth2AuthenticationSuccessHandlerTest {
         // El intent debe ser procesado
         when(oauth2IntentService.getIntent("intent-123"))
                 .thenReturn(Optional.of(new OAuth2IntentRequest("Nueva Corp", "nueva-corp")));
-        when(tenantRepository.findBySlug("nueva-corp")).thenReturn(Optional.empty());
-        
+
         Tenant newTenant = Tenant.builder()
                 .id(UUID.randomUUID())
                 .name("Nueva Corp")
                 .slug("nueva-corp")
                 .plan(PlanName.FREE)
                 .build();
-        when(tenantRepository.save(any(Tenant.class))).thenReturn(newTenant);
-        
+        when(tenantService.createFreeTenantForOwner(any(), any(), any(), any())).thenReturn(newTenant);
+
         handler.onAuthenticationSuccess(request, response, authentication);
-        
+
         // Verificaciones: Se debe haber guardado el nuevo tenant
-        verify(tenantRepository).save(argThat(t -> t.getName().equals("Nueva Corp")));
-        verify(userTenantRepository).save(any(UserTenant.class));
+        verify(tenantService).createFreeTenantForOwner(eq(mockUser.getId()), eq("Nueva Corp"), eq("nueva-corp"), isNull());
         verify(oauth2IntentService).deleteIntent("intent-123");
     }
 

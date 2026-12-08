@@ -5,6 +5,7 @@ import auth.pymes.common.models.dto.request.SelectTenantRequest;
 import auth.pymes.common.models.dto.response.AuthResponse;
 import auth.pymes.common.models.dto.response.TenantResponse;
 import auth.pymes.common.models.dto.response.UserTenantResponse;
+import auth.pymes.common.models.entities.Tenant;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.Authentication;
@@ -27,6 +28,12 @@ public interface TenantService {
      */
     TenantResponse createTenant(CreateTenantRequest request, Authentication authentication);
 
+    /**
+     * DS-030: única puerta de creación de tenants FREE — valida cupo de OWNER (1) con lock
+     * sobre el usuario, slug único y fija maxUsers=1. La usan createTenant,
+     * completeRegistration y el flujo OAuth con intent.
+     */
+    Tenant createFreeTenantForOwner(UUID userId, String name, String slug, String industry);
     /**
      * Realiza el shutdown (soft delete) de un tenant.
      * Solo el OWNER puede ejecutar esta acción.

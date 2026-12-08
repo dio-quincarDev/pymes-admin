@@ -23,6 +23,7 @@ import auth.pymes.repositories.UserTenantRepository;
 import auth.pymes.service.AuditService;
 import auth.pymes.service.EmailVerificationService;
 import auth.pymes.service.JwtService;
+import auth.pymes.service.TenantService;
 import auth.pymes.service.impl.AuthServiceImpl;
 import auth.pymes.utils.exception.auth.AuthenticationException;
 import auth.pymes.utils.exception.auth.AuthorizationException;
@@ -87,6 +88,9 @@ public class AuthServiceImplTest {
     private EmailVerificationService emailVerificationService;
 
     @Mock
+    private TenantService tenantService;
+
+    @Mock
     private HttpServletRequest httpRequest;
 
     @InjectMocks
@@ -131,7 +135,7 @@ public class AuthServiceImplTest {
 
         when(passwordEncoder.encode(any())).thenReturn("encoded-password");
         when(userRepository.save(any())).thenReturn(user);
-        when(tenantRepository.save(any())).thenReturn(tenant);
+        when(tenantService.createFreeTenantForOwner(any(), any(), any(), any())).thenReturn(tenant);
         when(userMapper.toResponse(any())).thenReturn(new UserEntityResponse(user.getId(), user.getEmail(), user.getName(), null, AuthProvider.LOCAL, null, null, null));
         when(tenantMapper.toResponse(any())).thenReturn(new TenantResponse(tenant.getId(), tenant.getName(), tenant.getSlug(), PlanName.FREE, null, null));
         
