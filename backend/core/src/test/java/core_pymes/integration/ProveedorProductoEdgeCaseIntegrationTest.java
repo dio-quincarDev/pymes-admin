@@ -1,5 +1,6 @@
 package core_pymes.integration;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -325,7 +326,7 @@ class ProveedorProductoEdgeCaseIntegrationTest extends AbstractIntegrationTest {
         return objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
     }
 
-    private com.fasterxml.jackson.databind.JsonNode findBySku(com.fasterxml.jackson.databind.JsonNode products, String sku) {
+    private JsonNode findBySku(JsonNode products, String sku) {
         for (var p : products) {
             if (p.get("sku").asText().equals(sku)) return p;
         }

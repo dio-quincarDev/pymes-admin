@@ -14,11 +14,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -112,8 +108,8 @@ class PrestamoPagoConcurrenteIntegrationTest extends AbstractIntegrationTest {
         assertThat(saldo(prestamo.id())).isEqualByComparingTo("50");
     }
 
-    private java.util.concurrent.Callable<Void> pagoCallable(PrestamoResponse prestamo, String monto,
-                                                             CyclicBarrier barrier) {
+    private Callable<Void> pagoCallable(PrestamoResponse prestamo, String monto,
+                                        CyclicBarrier barrier) {
         return () -> {
             barrier.await();
             prestamoService.registrarPago(prestamo.id(), prestamo.tenantId(),
