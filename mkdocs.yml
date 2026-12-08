@@ -91,6 +91,7 @@ nav:
           - DS-004 — Invitación verifica otro correo: security/findings/DS-004.md
           - DS-009 — Pago cancela capital sin desembolso: security/findings/DS-009.md
           - DS-010 — Pagos concurrentes pierden la reducción: security/findings/DS-010.md
+          - DS-011 — Facturas admiten importes incompatibles: security/findings/DS-011.md
   - Guías:
       - Usuario: docs/guides/user-guide.md
       - Administración: docs/guides/admin-guide.md
