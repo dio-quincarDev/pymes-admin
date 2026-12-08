@@ -30,7 +30,7 @@ public interface TenantService {
 
     /**
      * DS-030: única puerta de creación de tenants FREE — valida cupo de OWNER (1) con lock
-     * sobre el usuario, slug único y fija maxUsers=1. La usan createTenant,
+     * sobre el usuario, slug único y fija maxUsers=2 (owner + 1). La usan createTenant,
      * completeRegistration y el flujo OAuth con intent.
      */
     Tenant createFreeTenantForOwner(UUID userId, String name, String slug, String industry);

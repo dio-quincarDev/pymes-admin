@@ -23,7 +23,7 @@ el Lab 1.
 | [DS-009](findings/DS-009.md) | Un pago de préstamo cancela capital sin desembolso equivalente | Alta | Integridad financiera | Cerrado (2026-12-08) |
 | [DS-010](findings/DS-010.md) | Pagos válidos concurrentes pierden parte de la reducción del saldo | Alta | Concurrencia financiera | Cerrado (2026-12-08) |
 | [DS-011](findings/DS-011.md) | Las facturas admiten cantidades, importes y descuentos incompatibles | Alta | Validación del dominio | Cerrado (2026-12-08) |
-| [DS-030](findings/DS-030.md) | Los límites del plan se eluden por invitaciones pendientes y OAuth | Media | Reglas de negocio y planes | Cerrado (2026-12-08), repro concurrente pendiente |
+| [DS-030](findings/DS-030.md) | Los límites del plan se eluden por invitaciones pendientes y OAuth | Media | Reglas de negocio y planes | Cerrado (2026-12-08), repro rojo→verde 4/4 |
 
 ## Cómo se cierra cada uno
 

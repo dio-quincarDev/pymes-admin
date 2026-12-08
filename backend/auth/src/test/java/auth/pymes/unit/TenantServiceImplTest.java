@@ -122,7 +122,8 @@ public class TenantServiceImplTest {
 
         // Assert
         assertThat(response.name()).isEqualTo("New Space");
-        verify(tenantRepository).save(any(Tenant.class));
+        // FREE = owner + 1 (regla de producto)
+        verify(tenantRepository).save(argThat(t -> t.getMaxUsers() == 2));
     }
 
     @Test

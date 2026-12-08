@@ -128,12 +128,13 @@ public class TenantServiceImpl implements TenantService {
             throw new DuplicateResourceException(TENANT_ALREADY_EXISTS, slug);
         }
 
+        // FREE = owner + 1 colaborador (regla de producto, EMAIL_INVITATION_STRATEGY.md).
         Tenant tenant = Tenant.builder()
                 .name(name)
                 .slug(slug)
                 .industry(industry)
                 .plan(PlanName.FREE)
-                .maxUsers(1)
+                .maxUsers(2)
                 .isActive(true)
                 .build();
         tenant = tenantRepository.save(tenant);
