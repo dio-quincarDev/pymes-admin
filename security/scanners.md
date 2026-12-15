@@ -77,10 +77,11 @@ directas; con `~/.m2` local, el árbol completo da ~196.
   Bump a 7.0.7.
 - **Medio, corregido:** pgjdbc 42.7.5 (auth) y 42.7.10 (core) → CVE-2026-54291 (downgrade de
   la autenticación SCRAM). Bump a 42.7.12.
-- **Bajo, pendiente:** Spring Boot actuator (auth 3.4.3, gateway 3.3.10) →
-  CVE-2026-22731/22733 (bypass en endpoints de health). Solo se exponen
-  `health,info,prometheus` y los puertos no son públicos. El fix implica subir el parent a
-  3.5.x: PR propio por el riesgo de regresión en Spring Security.
+- **Bajo, corregido en auth (2026-12-14):** Spring Boot actuator → CVE-2026-22731/22733
+  (bypass en endpoints de health). Auth: parent 3.4.3 → 3.5.14 (versión con fix, ≥ 3.5.12);
+  verificado con la suite completa (175 unit + integración) y re-corrida e2e del Lab 3.
+  **Gateway (3.3.10) sigue afectado** → `CVE-2026-22731/22733` permanecen en `.trivyignore`
+  hasta subir ese parent (pide Spring Cloud 2023.0.1 → 2025.x, PR propio).
 - **~25 npm, pendiente:** axios, vue-i18n, Quasar SSR, picomatch, form-data. La mayoría aplica
   a SSR o al proxy de desarrollo, que este SPA/PWA no usa; el prototype pollution de axios sí
   llega al bundle. Lote de `npm audit` pendiente.
