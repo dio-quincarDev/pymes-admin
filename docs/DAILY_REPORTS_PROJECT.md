@@ -4,6 +4,37 @@ Registro cronológico de decisiones técnicas, refactors y post-mortems del proy
 
 ---
 
+## 2026-12-14 — Threat model Lab 3: TM-01..TM-10 reproducidos + primeros gaps cerrados
+
+**Contexto:** Lab 3 del plan de seguridad. Se modelaron 10 amenazas (STRIDE) sobre el stack
+desplegado y **todas se reprodujeron en vivo** contra el compose local. Entregable:
+`security/threat-model.md` (commit `35f4212`, rama `feature/lab3-threat-model`).
+Resultado en una línea: el aislamiento multi-tenant está sólido; los problemas están en
+disponibilidad y trazabilidad, no en las puertas.
+
+**Qué se hizo:**
+
+- Veredictos: TM-01..03 cerrados (bypass de tenant rechazado en todo), TM-04/05/06/07
+  aceptados con límite documentado (token 15 min, red interna como zona de confianza,
+  gateway SPOF). Sin código en ese commit: solo evidencia.
+- **Gap 1 (TM-08) cerrado** (`e2d059d`): el fail-open de la blacklist existía pero costaba
+  ~2 min por request (timeout Lettuce 60 s nunca configurado). Fix: `timeout: 3s` en
+  gateway y auth + regresión Testcontainers (pausa el contenedor de Redis y afirma
+  fail-open < 10 s). E2E: token revocado con Redis caído pasa en 6.1 s; login falla
+  visible en 3.1 s. Detalle en
+  `backend/auth/docs/DAILY_REPORTS_AUTH_SOLUTIONS.md 2026-12-14`.
+- **Gap 2 (observación ERR999) cerrado** (`4156441`): ruta inexistente en auth caía al
+  handler genérico (500 ERR999) en vez de 404. Fix: `@ExceptionHandler(NoResourceFoundException)`
+  → 404 RSC001 + unit test (12/12). E2E con imagen reconstruida: 404. Core ya lo hacía bien.
+- DS-012 (la última alta de DEXA) cerrado en paralelo por el dueño (`7118002`): analítica ya
+  no re-divide `unit_price` por `conversion_factor`.
+
+**Estado:** 2 de 6 observaciones del Lab 3 cerradas. Pendientes: rate limit del login
+(clave `getRemoteAddr()` tras el proxy), IP del audit vía XFF, auditoría de negocio en core,
+bind de 3001/8428 a localhost.
+
+---
+
 ## 2026-11-02 — Reportes: ranking por dinero, ROI de un número y reenvío sin credenciales
 
 **Contexto:** el PDF mensual de octubre llegó con tres defectos: el ranking de productos
