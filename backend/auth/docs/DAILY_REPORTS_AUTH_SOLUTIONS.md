@@ -30,7 +30,8 @@ balde `rate_limit:login:172.20.0.1:{email}`, ignorando el header).
 - Unit: suite completa 175/175.
 - E2E contra el compose (imagen reconstruida), camino prod (CF presente):
   login fallido con `CF-Connecting-IP: 9.9.9.9` → clave `rate_limit:login:9.9.9.9:{email}`
-  y `audit_log.ip_address = 9.9.9.9` — el header sobrevive gateway y Caddy.
+  y `audit_log.ip_address = 9.9.9.9` — el header sobrevive el gateway (verificado); Caddy
+  pasa headers por defecto pero no estaba en la cadena local, no verificado en este lab.
 - E2E, camino sin CF (local/red interna): **hallazgo** — un XFF forjado SIGUE pasando a
   audit y balde (`ip_address = 6.6.6.6`, clave `rate_limit:login:7.7.7.7:...`). No es bug
   del resolver: `server.forward-headers-strategy: native` activa el `RemoteIpValve` de

@@ -185,8 +185,9 @@ con `CF-Connecting-IP` (el XFF en sí NO se lee: su primera entrada la controla 
   `X-Forwarded-For`, y Cloudflare **añade** la real al final. Verificado: login con
   `X-Forwarded-For: 8.8.8.8` → `audit_log.ip_address = 8.8.8.8`.
   **Cerrado en prod (2026-12-14)**: `extractIpAddress` delega en `ClientIpResolver` —
-  `CF-Connecting-IP` (CF lo sobreescribe; en prod siempre está) o fallback. El repro con
-  el fix: la IP del audit es la que CF reporta, el XFF forjado ignorado.
+  `CF-Connecting-IP` (CF lo sobreescribe; en prod siempre está) o fallback. E2E con el
+  fix y CF presente: la IP del audit es la que el header reporta; el XFF pierde porque
+  el CF header tiene prioridad, no porque se valide la cadena del XFF.
   **Residual (hallazgo del e2e)**: sin CF (local/red interna), el fallback
   `getRemoteAddr()` llega reescrito por el `RemoteIpValve` de Tomcat
   (`forward-headers-strategy: native`) desde el XFF → un XFF forjado desde la red interna
