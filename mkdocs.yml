@@ -36,6 +36,7 @@ plugins:
         - docs/scripts/gen_api_pages.py
 
 markdown_extensions:
+  - md_in_html
   - admonition
   - toc:
       permalink: true
