@@ -1,6 +1,9 @@
+<div align="center">
+
 # Pymeq — Forensic Accounting for Small Business
 
-> Multi-tenant SaaS that turns invoices, costs, sales and loans into a 0-100 financial health score you can act on. Built for LATAM SMEs.
+> Multi-tenant SaaS that turns invoices, costs, sales and loans into a 0-100
+> financial health score you can act on. Built for LATAM SMEs.
 
 ![Quasar](https://img.shields.io/badge/Quasar-2.16-16B5CA?style=flat-square&logo=quasar&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3.5-42B883?style=flat-square&logo=vue.js&logoColor=white)
@@ -9,8 +12,14 @@
 ![Redis](https://img.shields.io/badge/Redis-7-DC382D?style=flat-square&logo=redis&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-multi--arch-2496ED?style=flat-square&logo=docker&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-enabled-5A0FC8?style=flat-square)
+[![Docs](https://img.shields.io/badge/docs-portal-8CA1AF?style=flat-square)](https://dio-quincardev.github.io/pymes-admin/)
 ![CI](https://github.com/dio-quincarDev/pymes-admin/actions/workflows/ci.yml/badge.svg)
 ![License](https://img.shields.io/badge/License-Apache_2.0-blue?style=flat-square)
+
+</div>
+
+**Full documentation:** [dio-quincardev.github.io/pymes-admin](https://dio-quincardev.github.io/pymes-admin/) —
+user & admin guides, architecture, CI/CD, security (Labs 1–3) and daily reports.
 
 `Source: docker-compose.yml`, `backend/*/pom.xml`, `frontend/pymes/package.json`
 
@@ -142,6 +151,8 @@ Ver [`docs/strategies/E2E_TESTING_STRATEGY.md`](docs/strategies/E2E_TESTING_STRA
 ## Quick Start
 
 ```bash
+# Prereqs: Java 21 · Node 20+ · Docker (con plugin compose)
+
 # Frontend
 cd frontend/pymes && npm install && npm run dev  # :9200, VITE_API_URL=http://localhost:8080/api/v1
 
@@ -156,6 +167,10 @@ cd backend/core && ./mvnw spring-boot:run -Pdev                           # :808
 
 # Full stack (requiere .env en la raíz y la red externa proxy-caddy-network)
 docker compose up -d
+
+# Verify: el frontend responde su healthcheck y el gateway su actuator
+curl -s http://localhost:9200/health
+curl -s http://localhost:8080/actuator/health
 ```
 
 `Source: AGENTS.md`, `.env.example` de cada servicio, `docker-compose.yml`.
@@ -200,8 +215,13 @@ pymes-admin/
 └── infra/monitoring/    # VictoriaMetrics + Grafana
 ```
 
-Portal de documentación: MkDocs Material configurado en `mkdocs.yml` (build estricto).
-Política de seguridad: [`SECURITY.md`](SECURITY.md).
+## Docs
+
+- **Portal:** [dio-quincardev.github.io/pymes-admin](https://dio-quincardev.github.io/pymes-admin/) — MkDocs Material
+  (`mkdocs.yml`, build estricto), auto-publicado en cada push a `develop` / `main`.
+- **API contract:** [`docs/api/README.md`](docs/api/README.md) — `openapi-auth.json` / `openapi-core.json`,
+  generados del código con SpringDoc.
+- **Seguridad:** [`SECURITY.md`](SECURITY.md) — política y hallazgos de los Labs 1–3.
 
 ---
 
