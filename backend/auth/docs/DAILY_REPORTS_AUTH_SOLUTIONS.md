@@ -4,6 +4,32 @@
 
 ---
 
+## 2026-12-14 — Tercera instancia del bypass SecurityFilterChain → whitelabel 500 (sin acción)
+
+### Contexto
+
+Re-verificación e2e del bump de gateway (Boot 3.5.14 / Cloud 2025.0.0, commit `6bc78bc`):
+`GET /oauth2/authorization/{id inexistente}` → **500 crudo** `InvalidClientRegistrationIdException`
+lanzado por `OAuth2AuthorizationRequestRedirectFilter`. Es la misma familia documentada en
+2026-08-14 (slug duplicado → `ConstraintViolationException`) y 2026-08-30 (duplicate tenant →
+whitelabel): **`@RestControllerAdvice` no atrapa excepciones del `SecurityFilterChain`** —
+el `GlobalExceptionHandler` existe pero los filtros de Security lo bypassan y el error cae al
+`ErrorReportValve` de Tomcat.
+
+### Decisión: no arreglar (costo/beneficio)
+
+- Solo lo dispara un sondeo con provider inventado — ningún flujo real del frontend
+  construye ese link con un id que no sea `google` (el registrado).
+- Sin fuga: el whitelabel no renderiza stacktrace (default de Boot, verificado en el log
+  — "89 common frames omitted"); la única información expuesta es ~1 bit (provider
+  inexistente).
+- Los dos miembros que sí dolieron (slug duplicado) se arreglaron **en su origen**
+  (manejo en el `SuccessHandler`), no con infraestructura de errores.
+- shortcut: si aparece un cuarto miembro de la familia que duela, registrar
+  `ErrorPageRegistrar` + error page → JSON limpio para las excepciones de filtro; no antes.
+
+---
+
 ## 2026-12-14 — TM-09/TM-10: IP real del cliente via CF-Connecting-IP (ClientIpResolver)
 
 ### Contexto
