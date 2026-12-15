@@ -14,7 +14,7 @@ por dentro y dejar un rastro reproducible de cada hallazgo.
 |---|---|---|
 | 1 — Aislamiento multi-tenant | [`audit-tenant-isolation.md`](audit-tenant-isolation.md) | Cerrado (5 hallazgos) |
 | 2 — Lógica de negocio | [`audit-business-logic.md`](audit-business-logic.md) | Cerrado (DS-031, DS-004, DS-008, DS-009, DS-010, DS-011 y DS-030; 0 abiertos) |
-| 3 — Threat model | [`threat-model.md`](threat-model.md) | Cerrado (TM-01..TM-10 reproducidos; observaciones: 3 cerradas —TM-08 timeout Redis, ERR999→404, bind 3001/8428—, 1 parcial —rate limit: exitosos ya no consumen; clave IP sigue—, 2 pendientes) |
+| 3 — Threat model | [`threat-model.md`](threat-model.md) | Cerrado (TM-01..TM-10 reproducidos; observaciones: 5 cerradas —TM-09/TM-10 en prod, con residual interno documentado—, 1 pendiente: auditoría de negocio en core) |
 | Fase 2 — Escáneres en CI | [`scanners.md`](scanners.md) | Semgrep informativo · Trivy backend bloqueante (deps directas) |
 
 Hallazgos del Lab 1:

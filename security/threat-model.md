@@ -52,8 +52,8 @@ navegador → Cloudflare (TLS) → Caddy → gateway:8080 → [red interna] → 
 | TM-06 | Llamada directa a `core:8082` con headers forjados | Spoofing interno | **Aceptar + hardening opcional** — reproducido |
 | TM-07 | Gateway punto único de fallo | DoS (disponibilidad) | **Aceptar**, documentado |
 | TM-08 | Redis caído: ¿fail-open o fail-closed? | DoS / elevación | **Fail-open en segundos** — fix 2026-12-14 |
-| TM-09 | DoS al login / fuerza bruta | DoS | Rate limit existe; **clave defectuosa en prod** |
-| TM-10 | No-repudio / audit_log | Repudiation | **Parcial** — negocio sin auditar, IP falsificable |
+| TM-09 | DoS al login / fuerza bruta | DoS | Rate limit correcto — **fix 2026-12-14** (exitosos + clave IP real) |
+| TM-10 | No-repudio / audit_log | Repudiation | **Parcial** — negocio sin auditar (IP ya no falsificable, fix 2026-12-14) |
 
 ## Detalle y evidencia
 
@@ -155,24 +155,43 @@ clave `login:{remoteAddr}:{email}`. Verificado: 3 fallos → 429; y dos defectos
    best-effort — Redis caído no rompe el login); los fallos siguen contando. Unit:
    `AuthServiceImplTest` verifica delete en éxito y never en fallo. E2E con imagen
    reconstruida: 6 logins exitosos → todos 200.
-2. La clave usa `getRemoteAddr()` e **ignora X-Forwarded-For** (sigue abierto). En prod auth
-   siempre ve la IP del gateway: el "por IP" es ilusorio y el bloqueo por cuenta es
-   **global** → sabiendo el email de la víctima, 5 intentos fallidos la dejan sin login
-   por 15 min desde cualquier red.
+2. La clave usaba `getRemoteAddr()` e **ignoraba X-Forwarded-For**.
+   **Cerrado en prod (2026-12-14)**: `ClientIpResolver` — confía en `CF-Connecting-IP`
+   (Cloudflare lo sobreescribe en cada request; en staging todo pasa por CF, así que
+   este header siempre gana). E2E: login fallido con `CF-Connecting-IP: 9.9.9.9` → clave
+   `rate_limit:login:9.9.9.9:{email}` y audit `9.9.9.9` (antes `172.20.0.1`, la IP del
+   gateway). El bloqueo por cuenta ya no es global: la víctima sigue pudiendo loginear
+   desde su IP aunque un atacante queme el balde con la suya.
+   **Residuales (aceptados)**: (a) quien llegue al origen saltándose Cloudflare puede
+   forjar `CF-Connecting-IP` — el origen solo expone 80/443 (que CF frontea) y su IP no
+   es pública; el impacto máximo es evadir el rate limit; (b) hallazgo del e2e: sin CF,
+   `getRemoteAddr()` **no** es el peer TCP — el `RemoteIpValve` de Tomcat
+   (`forward-headers-strategy: native`, proxies internos por defecto) lo reescribe desde
+   el XFF, así que local/red-interna un XFF forjado sigue pasando a audit y balde
+   (verificado: clave `rate_limit:login:7.7.7.7:...`). Cubierto por la zona de confianza
+   interna (TM-05/06); restrinjible con `server.tomcat.remoteip.internal-proxies` si duele.
 
 El DoS de CPU original queda bien cubierto: bcrypt(12) solo se paga con emails válidos y el
 rate limit corta a 5 por cuenta. Fix chico: no contar logins exitosos y/o confiar en el XFF
-del proxy. **La mitad aplicada 2026-12-14** (exitosos ya no consumen el balde); confiar en el
-XFF sigue pendiente de decisión (riesgo: XFF forjable si el gateway no lo normaliza).
+del proxy. **Ambos aplicados 2026-12-14**: exitosos no consumen el balde + `ClientIpResolver`
+con `CF-Connecting-IP` (el XFF en sí NO se lee: su primera entrada la controla el cliente).
 
 ### TM-10 — No-repudio / audit_log
 
 - Eventos auth auditados con `REQUIRES_NEW` (sobreviven al rollback): LOGIN, LOGIN_FAILED
   (con email y motivo), LOGOUT, REGISTER, ROLE_CHANGE, MEMBER_REMOVED, PASSWORD_RESET,
   TENANT_CREATED. Los fallos pre-login se registran desde V4 (`tenant_id` nullable).
-- **La IP es falsificable**: `extractIpAddress` toma la **primera** entrada del
+- **La IP era falsificable**: `extractIpAddress` tomaba la **primera** entrada del
   `X-Forwarded-For`, y Cloudflare **añade** la real al final. Verificado: login con
   `X-Forwarded-For: 8.8.8.8` → `audit_log.ip_address = 8.8.8.8`.
+  **Cerrado en prod (2026-12-14)**: `extractIpAddress` delega en `ClientIpResolver` —
+  `CF-Connecting-IP` (CF lo sobreescribe; en prod siempre está) o fallback. El repro con
+  el fix: la IP del audit es la que CF reporta, el XFF forjado ignorado.
+  **Residual (hallazgo del e2e)**: sin CF (local/red interna), el fallback
+  `getRemoteAddr()` llega reescrito por el `RemoteIpValve` de Tomcat
+  (`forward-headers-strategy: native`) desde el XFF → un XFF forjado desde la red interna
+  sigue pasando al audit (verificado: `ip_address = 6.6.6.6`). Aceptado por la zona de
+  confianza interna (TM-05/06).
 - **El negocio no deja rastro**: 0 filas de recursos de negocio; crear/borrar facturas,
   productos, gastos, proveedores no se audita (el audit vive en auth; core no llama). Las
   llamadas forjadas de TM-06 tampoco, por definición.
@@ -180,7 +199,7 @@ XFF sigue pendiente de decisión (riesgo: XFF forjable si el gateway no lo norma
   llevaría su historial (hoy el shutdown es soft).
 
 **Decisión**: no-repudio parcial aceptado por ahora; candidato a ficha: auditar en core al
-menos los DELETE y leer la **última** entrada del XFF.
+menos los DELETE. (La IP del audit ya no depende del XFF: `ClientIpResolver`, 2026-12-14.)
 
 ## Observaciones nuevas (sin ficha aún)
 
@@ -190,11 +209,14 @@ menos los DELETE y leer la **última** entrada del XFF.
    (+ test unitario). Core ya lo hacía bien (404 RES404); auth quedó alineado.
 2. **Timeout de Redis por defecto (60 s)** — **cerrada (2026-12-14)**: `timeout: 3s` +
    `connect-timeout: 2s` en gateway y auth + regresión Testcontainers. Ver TM-08.
-3. **Rate limit del login** (TM-09) — **parcial (2026-12-14)**: los logins exitosos ya no
-   consumen el balde (`RateLimitService.delete` al éxito, best-effort; unit verificado).
-   Sigue abierto: la clave usa `getRemoteAddr()` e ignora X-Forwarded-For → bloqueo por
-   cuenta global (DoS dirigido con solo saber el email).
-4. **XFF primera entrada** en audit (TM-10).
+3. **Rate limit del login** (TM-09) — **cerrada (2026-12-14)**: (a) los logins exitosos ya no
+   consumen el balde (`RateLimitService.delete` al éxito, best-effort); (b) `ClientIpResolver`
+   con `CF-Connecting-IP` — la clave del balde usa la IP real del cliente en prod, no la IP
+   compartida del gateway. Unit 175/175 + e2e (ver TM-09).
+4. **XFF primera entrada** en audit (TM-10). **Cerrada en prod (2026-12-14)**:
+   `ClientIpResolver` (`CF-Connecting-IP`; XFF y X-Real-IP ya no se leen). Residual local:
+   el `RemoteIpValve` de Tomcat reescribe `getRemoteAddr()` desde el XFF, así que desde
+   la red interna un XFF forjado sigue pasando (zona de confianza, TM-05/06). Ver TM-10.
 5. **Core sin auditoría de negocio** (TM-10).
 6. **3001/8428 publicados en `0.0.0.0`** y dentro de la red interna (TM-06).
    **Cerrada (2026-12-14)**: bind a `127.0.0.1` en el compose — verificado con curl desde

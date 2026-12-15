@@ -2,6 +2,7 @@ package auth.pymes.service;
 
 import auth.pymes.common.models.entities.AuditLog;
 import auth.pymes.repositories.AuditLogRepository;
+import auth.pymes.utils.tools.ClientIpResolver;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -50,17 +51,7 @@ public class AuditService {
     }
 
     private String extractIpAddress(HttpServletRequest request) {
-        if (request == null) {
-            return null;
-        }
-        String xForwardedFor = request.getHeader("X-Forwarded-For");
-        if (xForwardedFor != null && !xForwardedFor.isBlank()) {
-            return xForwardedFor.split(",")[0].trim();
-        }
-        String xRealIp = request.getHeader("X-Real-IP");
-        if (xRealIp != null && !xRealIp.isBlank()) {
-            return xRealIp;
-        }
-        return request.getRemoteAddr();
+        // TM-10: delega en ClientIpResolver — la primera entrada del XFF era spoofable
+        return ClientIpResolver.resolve(request);
     }
 }

@@ -29,12 +29,13 @@ disponibilidad y trazabilidad, no en las puertas.
 - DS-012 (la última alta de DEXA) cerrado en paralelo por el dueño (`7118002`): analítica ya
   no re-divide `unit_price` por `conversion_factor`.
 
-**Estado:** 3 de 6 observaciones del Lab 3 cerradas + 1 parcial. Cerradas: timeout Redis
-(TM-08), ERR999→404, bind de 3001/8428 a `127.0.0.1` (VM sin auth ya no es alcanzable desde
-fuera del host — completa DS-028, cuya otra mitad era `GRAFANA_PASSWORD`). Parcial: rate
-limit del login — los exitosos ya no consumen el balde (unit verificado, e2e 6 logins → 200),
-pero la clave sigue usando `getRemoteAddr()` e ignora X-Forwarded-For (bloqueo por cuenta
-global). Pendientes: IP del audit vía XFF, auditoría de negocio en core.
+**Estado:** 5 de 6 observaciones del Lab 3 cerradas. Cerradas: timeout Redis (TM-08),
+ERR999→404, bind de 3001/8428 a `127.0.0.1` (completa DS-028), rate limit del login completo
+(exitosos no consumen + `ClientIpResolver` con `CF-Connecting-IP`), y la IP del audit ya no
+depende del XFF — ambas **en prod** (todo pasa por CF, que sobreescribe el header). El e2e
+halló un residual local: el `RemoteIpValve` de Tomcat reescribe `getRemoteAddr()` desde el
+XFF, así que desde la red interna un XFF forjado sigue pasando (zona de confianza, TM-05/06,
+documentado). Pendiente: auditoría de negocio en core (TM-10).
 
 ---
 

@@ -4,6 +4,50 @@
 
 ---
 
+## 2026-12-14 — TM-09/TM-10: IP real del cliente via CF-Connecting-IP (ClientIpResolver)
+
+### Contexto
+
+Segunda mitad de TM-09 y el hueco de TM-10: el rate limit y el audit usaban la IP del peer
+TCP. En prod auth solo ve la IP del gateway → el bloqueo por cuenta era **global** (DoS
+dirigido con solo saber el email), y el audit confiaba en la primera entrada del
+`X-Forwarded-For`, que el cliente controla (repro: login con `X-Forwarded-For: 1.2.3.4` →
+`audit_log.ip_address = 1.2.3.4`; login fallido con `CF-Connecting-IP: 9.9.9.9` → clave del
+balde `rate_limit:login:172.20.0.1:{email}`, ignorando el header).
+
+### Qué se hizo
+
+- `utils/tools/ClientIpResolver`: lee **`CF-Connecting-IP`** — Cloudflare lo sobreescribe
+  en cada request que pasa por él, no forjable desde el cliente. Sin CF (local) cae al peer
+  TCP. **El XFF no se lee**: su primera entrada la controla el cliente.
+- Consumidores: claves de rate limit (`login`, `register`, `oauth2_intent`, `verify`,
+  `forgot`) y `AuditService.extractIpAddress` (adiós XFF/X-Real-IP spoofables).
+- Unit `ClientIpResolverTest` (3 casos: CF presente gana sobre XFF forjado, sin CF cae al
+  peer, null/blank).
+
+### Verificación
+
+- Unit: suite completa 175/175.
+- E2E contra el compose (imagen reconstruida), camino prod (CF presente):
+  login fallido con `CF-Connecting-IP: 9.9.9.9` → clave `rate_limit:login:9.9.9.9:{email}`
+  y `audit_log.ip_address = 9.9.9.9` — el header sobrevive gateway y Caddy.
+- E2E, camino sin CF (local/red interna): **hallazgo** — un XFF forjado SIGUE pasando a
+  audit y balde (`ip_address = 6.6.6.6`, clave `rate_limit:login:7.7.7.7:...`). No es bug
+  del resolver: `server.forward-headers-strategy: native` activa el `RemoteIpValve` de
+  Tomcat, que confía en proxies internos (rango privado por defecto) y reescribe
+  `getRemoteAddr()` desde el XFF. En prod no importa (CF siempre presente y gana);
+  la red interna ya es zona de confianza aceptada (TM-05/06). Documentado como shortcut
+  en `ClientIpResolver`.
+
+### Riesgo residual (aceptado)
+
+Quien llegue al origen **saltándose Cloudflare** puede forjar `CF-Connecting-IP`. El origen
+solo expone 80/443 (que CF frontea), su IP no es pública, y el impacto máximo es evadir el
+rate limit — no exponer datos. Restrinjible con `server.tomcat.remoteip.internal-proxies`
+si la red interna deja de ser confiable.
+
+---
+
 ## 2026-12-14 — TM-09: el login exitoso ya no consume el balde del rate limit
 
 ### Contexto
