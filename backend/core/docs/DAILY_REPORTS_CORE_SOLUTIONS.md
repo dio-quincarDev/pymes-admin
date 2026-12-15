@@ -8,6 +8,44 @@ Registro de lo implementado y lo pendiente.
 
 ---
 
+## 2026-12-15 — TM-10: auditoría forense de negocio — todo DELETE deja fila en auth.audit_log
+
+### Contexto
+
+Última observación abierta del Lab 3 (TM-10, obs 5): el negocio no dejaba rastro — crear/borrar
+facturas, productos, gastos o proveedores no escribía nada en `audit_log` (vive en auth; core
+no llamaba). Repro rojo contra el stack local (imagen sin fix): factura PAGADA borrada (204) +
+producto borrado (204) → `audit_log` con **0 filas DELETE** — "quién borró qué y cuándo"
+irrecuperable.
+
+### Qué se hizo
+
+- `common/config/BusinessAuditInterceptor` (+ registro en `WebMvcConfig`): interceptor MVC que
+  en `afterCompletion` escribe un INSERT cross-schema a `auth.audit_log` por cada **DELETE 2xx**
+  de core. Quién: `X-Tenant-Id`/`X-User-Id` (los inyecta el gateway desde el JWT, ver
+  `AuthenticationFilter`); qué: `BEST_MATCHING_PATTERN` + último segmento del path; IP:
+  `CF-Connecting-IP ?: remoteAddr` (misma lección que `ClientIpResolver`, sin XFF).
+- shortcut: write cross-schema sin migración (un solo `${DB_USERNAME}` dueño de ambos schemas);
+  revisar si `audit_log` evoluciona o si la DB se parte por servicio — el catch escondería el
+  rompimiento.
+- Best-effort por diseño: el catch traga para no romper un response ya entregado. Ids basura
+  (TM-06 forjado) mueren en el parse de UUID o la FK → no dejan fila.
+- CREATE/UPDATE quedan fuera: el crear deja la fila viva como rastro; este lab pidió "al menos
+  los DELETE".
+
+### Verificación
+
+- Unit `BusinessAuditInterceptorTest` 5/5 (DELETE 2xx escribe, no-DELETE/no-2xx no, ids basura
+  no dejan fila).
+- E2E (imagen reconstruida, jar con las 2 clases): el mismo repro del rojo → 0 a **2 filas
+  DELETE** con `user_id`, `tenant_id`, `resource` = pattern (`/api/v1/core/facturas/{id}`,
+  `/api/v1/core/productos/{id}`, no null), `resource_id` = uuid borrado e IP. Con
+  `CF-Connecting-IP: 203.0.113.77` la IP anotada es esa; sin CF, la del gateway
+  (`172.21.0.9`). Artefactos limpiados (3 filas de lab borradas + analytics recalculado);
+  lab re-ejecutable.
+
+---
+
 ## 2026-11-21 — Crecimiento: excluir el mes en curso del scoring
 
 **Contexto:** `growth` usaba `firstN(metricas, 3, totalIncome)` sobre `period <= solicitado`. Con noviembre abierto eso comparaba 20 días contra un mes completo y daba `revenueTrend: -45.3%`, score 0 y salud 59. Las alertas (`OPEX_CREEP`, margen bruto) ya tenían guard `!mesEnCurso`; el scoring no.

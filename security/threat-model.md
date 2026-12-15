@@ -193,14 +193,16 @@ con `CF-Connecting-IP` (el XFF en sí NO se lee: su primera entrada la controla 
   (`forward-headers-strategy: native`) desde el XFF → un XFF forjado desde la red interna
   sigue pasando al audit (verificado: `ip_address = 6.6.6.6`). Aceptado por la zona de
   confianza interna (TM-05/06).
-- **El negocio no deja rastro**: 0 filas de recursos de negocio; crear/borrar facturas,
+- **El negocio no dejaba rastro**: 0 filas de recursos de negocio; crear/borrar facturas,
   productos, gastos, proveedores no se audita (el audit vive en auth; core no llama). Las
   llamadas forjadas de TM-06 tampoco, por definición.
+  **Cerrado en código (2026-12-15)**: `BusinessAuditInterceptor` — todo DELETE 2xx en core
+  escribe en `auth.audit_log` (ver observación 5 para el detalle y residuales).
 - Latente: `audit_log.tenant_id ... ON DELETE CASCADE` — un borrado físico de empresa se
   llevaría su historial (hoy el shutdown es soft).
 
-**Decisión**: no-repudio parcial aceptado por ahora; candidato a ficha: auditar en core al
-menos los DELETE. (La IP del audit ya no depende del XFF: `ClientIpResolver`, 2026-12-14.)
+**Decisión**: no-repudio parcial cerrado para DELETE (auditoría de negocio, 2026-12-15);
+CREATE/UPDATE quedan fuera — el crear deja la fila viva como rastro.
 
 ## Observaciones nuevas (sin ficha aún)
 
@@ -218,7 +220,25 @@ menos los DELETE. (La IP del audit ya no depende del XFF: `ClientIpResolver`, 20
    `ClientIpResolver` (`CF-Connecting-IP`; XFF y X-Real-IP ya no se leen). Residual local:
    el `RemoteIpValve` de Tomcat reescribe `getRemoteAddr()` desde el XFF, así que desde
    la red interna un XFF forjado sigue pasando (zona de confianza, TM-05/06). Ver TM-10.
-5. **Core sin auditoría de negocio** (TM-10).
+5. **Core sin auditoría de negocio** (TM-10). **Cerrada (2026-12-15), rojo→verde e2e**:
+   `BusinessAuditInterceptor` en core — todo DELETE 2xx deja fila en
+   `auth.audit_log` (INSERT cross-schema con `JdbcTemplate`, sin migración: el único
+   `${DB_USERNAME}` del compose es dueño de ambos schemas). Quién:
+   `X-Tenant-Id`/`X-User-Id` que inyecta el gateway; qué: `BEST_MATCHING_PATTERN` +
+   último segmento del path; IP: `CF-Connecting-IP ?: remoteAddr` (misma lección del
+   TM-09/10, sin XFF). Best-effort: el catch traga para no romper el response ya
+   entregado. Residuales: (a) `user_id` es "el que declaran los headers" — una
+   llamada TM-06 forjada con ids **válidos** deja rastro (con el id forjado:
+   reconstruible, no autenticable); con ids basura el INSERT muere antes (parse de
+   UUID o FK) y no deja fila; (b) CREATE/UPDATE no se auditan — el crear deja la
+   fila viva como rastro, este lab pidió "al menos los DELETE". `shortcut:`
+   documentado en el código: write cross-schema; revisar si `audit_log` evoluciona
+   o si la DB se parte por servicio. **E2E (imagen core reconstruida)**: el mismo repro
+   del rojo (factura PAGADA + producto borrados, 204) pasa de **0 a 2 filas DELETE**
+   con `resource = /api/v1/core/facturas/{id}` y `/api/v1/core/productos/{id}`
+   (el pattern NO llega null a `afterCompletion`), `resource_id` = uuid borrado,
+   `user_id`/`tenant_id` del JWT; con `CF-Connecting-IP: 203.0.113.77` la IP anotada
+   es esa (sin CF, la del gateway, `172.21.0.9`). Artefactos limpiados.
 6. **3001/8428 publicados en `0.0.0.0`** y dentro de la red interna (TM-06).
    **Cerrada (2026-12-14)**: bind a `127.0.0.1` en el compose — verificado con curl desde
    la IP de LAN (000, antes llegaba) y loopback intacto (200). VM sin auth ya no es
