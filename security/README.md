@@ -38,6 +38,7 @@ Hallazgos del Lab 2:
 | [DS-011](findings/DS-011.md) | Las facturas admiten cantidades, importes y descuentos incompatibles | Cerrado (2026-12-08) |
 | [DS-008](findings/DS-008.md) | La idempotencia se reserva después de ejecutar la operación | Cerrado (2026-12-08) |
 | [DS-030](findings/DS-030.md) | Los límites del plan se eluden por invitaciones pendientes y OAuth | Cerrado (2026-12-08), repro rojo→verde 4/4 |
+| [DS-012](findings/DS-012.md) | Analítica y PDF aplican dos veces la conversión de presentación | Cerrado (2026-12-14), repro pendiente |
 
 ## Cómo reproducir
 

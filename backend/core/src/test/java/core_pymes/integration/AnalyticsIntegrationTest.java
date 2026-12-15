@@ -363,7 +363,8 @@ class AnalyticsIntegrationTest extends AbstractIntegrationTest {
         var trend = objectMapper.readTree(result.getTrend());
         assertThat(trend.isArray()).isTrue();
         assertThat(trend.get(0).get("productName").asText()).isEqualTo("Arroz");
-        assertThat(trend.get(0).get("currentAvgPrice").asDouble()).isEqualTo(10.0);
+        // DS-012: unit_price ya es precio por unidad base; la fila con conversion 0 ya no se excluye del AVG
+        assertThat(trend.get(0).get("currentAvgPrice").asDouble()).isEqualTo(54.5);
         assertThat(objectMapper.readTree(result.getMargin()).isArray()).isTrue();
         assertThat(objectMapper.readTree(result.getAlerts()).isArray()).isTrue();
     }
