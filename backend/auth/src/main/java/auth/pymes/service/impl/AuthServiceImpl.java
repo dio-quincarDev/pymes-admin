@@ -27,6 +27,7 @@ import auth.pymes.utils.exception.auth.AuthorizationException;
 import auth.pymes.utils.exception.custom.DuplicateResourceException;
 import auth.pymes.utils.exception.custom.InvalidInputException;
 import auth.pymes.utils.exception.custom.ResourceNotFoundException;
+import auth.pymes.utils.tools.ClientIpResolver;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -71,7 +72,7 @@ public class AuthServiceImpl implements AuthService {
     @Transactional
     public AuthResponse register(RegisterRequest request, HttpServletRequest httpRequest) {
         // Rate limit: prevent registration spam (by IP)
-        String rateLimitKey = "register:" + httpRequest.getRemoteAddr();
+        String rateLimitKey = "register:" + ClientIpResolver.resolve(httpRequest);
         if (!rateLimitService.isAllowed(rateLimitKey)) {
             throw new InvalidInputException(RATE_LIMIT_EXCEEDED, rateLimitService.getRemainingAttempts(rateLimitKey));
         }
@@ -133,7 +134,7 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional
     public AuthResponse login(LoginRequest request, HttpServletRequest httpRequest) {
-        String rateLimitKey = "login:" + httpRequest.getRemoteAddr() + ":" + request.email();
+        String rateLimitKey = "login:" + ClientIpResolver.resolve(httpRequest) + ":" + request.email();
         if (!rateLimitService.isAllowed(rateLimitKey)) {
             throw new InvalidInputException(RATE_LIMIT_EXCEEDED, rateLimitService.getRemainingAttempts(rateLimitKey));
         }
@@ -163,6 +164,9 @@ public class AuthServiceImpl implements AuthService {
                     Map.of("provider", "LOCAL", "reason", "bad_credentials"), httpRequest);
             throw new AuthenticationException(INVALID_CREDENTIALS);
         }
+
+        // TM-09: el login exitoso no consume el balde (5 logins correctos no deben dar 429)
+        rateLimitService.delete(rateLimitKey);
 
         List<UserTenant> userTenants = userTenantRepository.findByUserIdAndIsActiveTrue(user.getId());
         UUID activeTenantId = userTenants.isEmpty() ? null : userTenants.get(0).getTenantId();

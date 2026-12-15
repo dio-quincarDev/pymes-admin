@@ -10,6 +10,7 @@ import auth.pymes.utils.exception.CodigoError;
 import auth.pymes.utils.exception.custom.ResourceNotFoundException;
 import auth.pymes.common.config.RateLimitService;
 import auth.pymes.utils.exception.custom.InvalidInputException;
+import auth.pymes.utils.tools.ClientIpResolver;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -34,7 +35,7 @@ public class LoginOauth2Controller implements OAuth2Api {
             @Valid @RequestBody OAuth2IntentRequest request,
             HttpServletRequest httpRequest) {
         // Rate limit: prevent OAuth2 intent creation spam (by IP)
-        String rateLimitKey = "oauth2_intent:" + httpRequest.getRemoteAddr();
+        String rateLimitKey = "oauth2_intent:" + ClientIpResolver.resolve(httpRequest);
         if (!rateLimitService.isAllowed(rateLimitKey)) {
             throw new InvalidInputException(CodigoError.RATE_LIMIT_EXCEEDED, rateLimitService.getRemainingAttempts(rateLimitKey));
         }

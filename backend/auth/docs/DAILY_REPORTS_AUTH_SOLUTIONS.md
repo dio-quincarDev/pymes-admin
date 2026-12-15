@@ -2,7 +2,167 @@
 
 > **Estado 2026-09-25:** 207 tests (138+56+12+1, 2026-09-17) · gateway 37 · core 263 (V6) · email OCI `sa-bogota-1` agnóstico `MAIL_FROM` + pipelines CD alineados — ver `docs/DAILY_REPORTS_PROJECT.md`.
 
-Este documento registra de manera cronológica el historial de decisiones técnicas, problemas resueltos y la evolución de la arquitectura del microservicio de autenticación (`auth`).
+---
+
+## 2026-12-14 — Tercera instancia del bypass SecurityFilterChain → whitelabel 500 (sin acción)
+
+### Contexto
+
+Re-verificación e2e del bump de gateway (Boot 3.5.14 / Cloud 2025.0.0, commit `6bc78bc`):
+`GET /oauth2/authorization/{id inexistente}` → **500 crudo** `InvalidClientRegistrationIdException`
+lanzado por `OAuth2AuthorizationRequestRedirectFilter`. Es la misma familia documentada en
+2026-08-14 (slug duplicado → `ConstraintViolationException`) y 2026-08-30 (duplicate tenant →
+whitelabel): **`@RestControllerAdvice` no atrapa excepciones del `SecurityFilterChain`** —
+el `GlobalExceptionHandler` existe pero los filtros de Security lo bypassan y el error cae al
+`ErrorReportValve` de Tomcat.
+
+### Decisión: no arreglar (costo/beneficio)
+
+- Solo lo dispara un sondeo con provider inventado — ningún flujo real del frontend
+  construye ese link con un id que no sea `google` (el registrado).
+- Sin fuga: el whitelabel no renderiza stacktrace (default de Boot, verificado en el log
+  — "89 common frames omitted"); la única información expuesta es ~1 bit (provider
+  inexistente).
+- Los dos miembros que sí dolieron (slug duplicado) se arreglaron **en su origen**
+  (manejo en el `SuccessHandler`), no con infraestructura de errores.
+- shortcut: si aparece un cuarto miembro de la familia que duela, registrar
+  `ErrorPageRegistrar` + error page → JSON limpio para las excepciones de filtro; no antes.
+
+---
+
+## 2026-12-14 — TM-09/TM-10: IP real del cliente via CF-Connecting-IP (ClientIpResolver)
+
+### Contexto
+
+Segunda mitad de TM-09 y el hueco de TM-10: el rate limit y el audit usaban la IP del peer
+TCP. En prod auth solo ve la IP del gateway → el bloqueo por cuenta era **global** (DoS
+dirigido con solo saber el email), y el audit confiaba en la primera entrada del
+`X-Forwarded-For`, que el cliente controla (repro: login con `X-Forwarded-For: 1.2.3.4` →
+`audit_log.ip_address = 1.2.3.4`; login fallido con `CF-Connecting-IP: 9.9.9.9` → clave del
+balde `rate_limit:login:172.20.0.1:{email}`, ignorando el header).
+
+### Qué se hizo
+
+- `utils/tools/ClientIpResolver`: lee **`CF-Connecting-IP`** — Cloudflare lo sobreescribe
+  en cada request que pasa por él, no forjable desde el cliente. Sin CF (local) cae al peer
+  TCP. **El XFF no se lee**: su primera entrada la controla el cliente.
+- Consumidores: claves de rate limit (`login`, `register`, `oauth2_intent`, `verify`,
+  `forgot`) y `AuditService.extractIpAddress` (adiós XFF/X-Real-IP spoofables).
+- Unit `ClientIpResolverTest` (3 casos: CF presente gana sobre XFF forjado, sin CF cae al
+  peer, null/blank).
+
+### Verificación
+
+- Unit: suite completa 175/175.
+- E2E contra el compose (imagen reconstruida), camino prod (CF presente):
+  login fallido con `CF-Connecting-IP: 9.9.9.9` → clave `rate_limit:login:9.9.9.9:{email}`
+  y `audit_log.ip_address = 9.9.9.9` — el header sobrevive el gateway (verificado); Caddy
+  pasa headers por defecto pero no estaba en la cadena local, no verificado en este lab.
+- E2E, camino sin CF (local/red interna): **hallazgo** — un XFF forjado SIGUE pasando a
+  audit y balde (`ip_address = 6.6.6.6`, clave `rate_limit:login:7.7.7.7:...`). No es bug
+  del resolver: `server.forward-headers-strategy: native` activa el `RemoteIpValve` de
+  Tomcat, que confía en proxies internos (rango privado por defecto) y reescribe
+  `getRemoteAddr()` desde el XFF. En prod no importa (CF siempre presente y gana);
+  la red interna ya es zona de confianza aceptada (TM-05/06). Documentado como shortcut
+  en `ClientIpResolver`.
+
+### Riesgo residual (aceptado)
+
+Quien llegue al origen **saltándose Cloudflare** puede forjar `CF-Connecting-IP`. El origen
+solo expone 80/443 (que CF frontea), su IP no es pública, y el impacto máximo es evadir el
+rate limit — no exponer datos. Restrinjible con `server.tomcat.remoteip.internal-proxies`
+si la red interna deja de ser confiable.
+
+---
+
+## 2026-12-14 — TM-09: el login exitoso ya no consume el balde del rate limit
+
+### Contexto
+
+El threat model (TM-09) encontró que el rate limit del login (5 intentos/15 min, Lua atómico)
+contaba **todos** los intentos, incluidos los exitosos: 5 logins correctos en 15 min y el
+usuario legítimo recibía 429 AUTH009 con su contraseña válida. Reproducido en vivo contra la
+imagen sin fix: el 6º login exitivo → 429.
+
+### Qué se hizo
+
+- `RateLimitService.delete(key)`: borra el balde; best-effort (catch + WARN) — Redis caído
+  no rompe el login, consistente con el fail-open del resto del servicio.
+- `AuthServiceImpl.login`: tras validar credenciales, `delete(rateLimitKey)`. Los fallos
+  siguen contando (fuerza bruta sigue cortada a 5).
+
+### Verificación
+
+- Unit `AuthServiceImplTest`: `verify(rateLimitService).delete(...)` en login exitoso;
+  `verify(never()).delete(anyString())` en fallo. 15/15.
+- E2E contra el compose (imagen reconstruida): 6 logins exitosos seguidos → **todos 200**
+  (antes el 6º daba 429).
+
+### Sigue abierto (documentado, no pedido)
+
+La clave sigue siendo `login:{getRemoteAddr()}:{email}` e ignora X-Forwarded-For: en prod
+auth solo ve la IP del gateway, así que el bloqueo por cuenta es global — DoS dirigido con
+solo saber el email de la víctima. Confiar en el XFF exige que el gateway lo normalice
+(XFF forjable), decisión pendiente.
+
+---
+
+## 2026-12-14 — Observación Lab 3: ruta inexistente devuelve 404 en auth (antes 500 ERR999)
+
+### Contexto
+
+El threat model (TM-02, observación 1) detectó que una ruta inexistente en auth caía al
+handler genérico: `NoResourceFoundException ("No static resource ...")` → 500 ERR999 en vez
+de 404. Sin fuga de datos, pero ensucia logs y asusta a quien depura. Core ya lo manejaba
+bien (404 RES404); auth quedaba inconsistente.
+
+### Qué se hizo
+
+- `GlobalExceptionHandler`: `@ExceptionHandler(NoResourceFoundException.class)` → 404
+  `RSC001` ("The requested resource was not found"), log WARN con la ruta en vez de ERROR
+  con stacktrace.
+- Test unitario `GlobalExceptionHandlerTest.rutaInexistente_Devuelve404Rsc001`: handler
+  con `NoResourceFoundException` → 404 RSC001.
+
+### Verificación
+
+- Unit: `./mvnw test -Dtest=GlobalExceptionHandlerTest` → 12/12.
+- E2E contra el compose (imagen de auth reconstruida): `GET /api/v1/auth/ruta-que-no-existe`
+  con token válido → **404 RSC001** (antes 500 ERR999, reproducido en vivo antes del fix).
+- Nota: el ERR999 sigue existiendo legítimamente para errores inesperados reales (p. ej. el
+  timeout del rate limiter con Redis caído en TM-08) — eso es fail-correcto, no falla.
+
+---
+
+## 2026-12-14 — TM-08: fail-open de blacklist en segundos (timeout Lettuce 60 s → 3 s)
+
+### Contexto
+
+El threat model del Lab 3 (`security/threat-model.md`, TM-08) encontró que el fail-open de
+la blacklist —decisión de diseño correcta para evitar lockout global (entrada "fail-open en
+blacklist check")— tenía un costo escondido: nunca se configuró `spring.data.redis.timeout`,
+así que Lettuce esperaba sus 60 s por defecto. Una caída de Redis no era "revocación
+degradada": cada request colgaba ~2 min (60 s gateway + 60 s auth) y el login moría colgado.
+
+### Qué se hizo
+
+- `application.yaml` (auth y gateway): `spring.data.redis.timeout: 3s` +
+  `connect-timeout: 2s`. El fail-open se conserva; se elimina su precio de latencia. Redis
+  sano responde < 1 ms: 3 s son ~1000× el tiempo sano y >10× una pausa de GC de la JVM.
+- **Regresión nueva** `integration/TokenBlacklistFailOpenIntegrationTest`: pausa el contenedor
+  de Redis (pause, no stop — stop reasigna el puerto mapeado y deja la conexión del contexto
+  compartido apuntando a un puerto muerto) y afirma `isTokenRevoked` fail-open < 10 s.
+
+### Verificación
+
+- `./mvnw verify -Dspring.profiles.active=integration -Dit.test=TokenBlacklistFailOpenIntegrationTest`
+  → Tests run: 1, Failures: 0, Errors: 0 (~19 s).
+- E2E contra el compose reconstruido (imágenes nuevas de auth y gateway): token revocado con
+  Redis parado → **200 en 6.1 s** (fail-open; antes 000 a los 90 s); login con Redis parado →
+  **500 ERR999 en 3.1 s** (falla rápido y visible; antes colgado > 90 s); Redis de vuelta →
+  blacklist persistida (RDB del SIGTERM) y 401 de nuevo.
+- Conocido y aceptado: el login sigue fail-closed con Redis caído (el rate limiter no tiene
+  fail-open) y el logout durante la caída devuelve 200 sin revocar (best-effort).
 
 ---
 

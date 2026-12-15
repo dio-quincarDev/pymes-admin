@@ -11,6 +11,7 @@ import auth.pymes.utils.exception.CodigoError;
 import auth.pymes.utils.exception.auth.AuthenticationException;
 import auth.pymes.utils.exception.auth.PasswordResetTokenInvalidException;
 import auth.pymes.utils.exception.custom.InvalidInputException;
+import auth.pymes.utils.tools.ClientIpResolver;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -49,9 +50,9 @@ public class PasswordResetServiceImpl implements PasswordResetService {
     @Transactional
     public boolean generateResetToken(String email, HttpServletRequest httpRequest) {
         // Rate limit: prevent password reset spam (by IP)
-        String rateLimitKey = "forgot:" + httpRequest.getRemoteAddr();
+        String rateLimitKey = "forgot:" + ClientIpResolver.resolve(httpRequest);
         if (!rateLimitService.isAllowed(rateLimitKey)) {
-            log.warn("Rate limit excedido para solicitud de reset de contraseña desde IP: {}", httpRequest.getRemoteAddr());
+            log.warn("Rate limit excedido para solicitud de reset de contraseña desde IP: {}", ClientIpResolver.resolve(httpRequest));
             return false;
         }
 

@@ -236,7 +236,9 @@ Cada finding tiene su snapshot de código y su test de regresión en `findings/D
 
 - **Lab 2:** cerrado (DS-004, DS-008, DS-009, DS-010, DS-011 y DS-030; DS-031, hallado en
   Fase 2, ya estaba cerrado). Ver `audit-business-logic.md` y `findings/`.
-- **Lab 3:** threat model del usuario sin empresa (flujo DS-002).
+- **Lab 3:** cerrado. Threat model completo con reproducción dinámica de TM-01 a TM-10 en
+  [`threat-model.md`](threat-model.md). El flujo del usuario sin empresa (DS-002) quedó
+  verificado como TM-01/TM-02/TM-03.
 
 ---
 

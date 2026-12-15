@@ -1,6 +1,6 @@
 # Seguridad
 
-> **Última verificación:** 2026-12-08 · **Estado:** Labs 1 y 2 cerrados (0 hallazgos abiertos) ·
+> **Última verificación:** 2026-12-14 · **Estado:** Labs 1, 2 y 3 cerrados (0 hallazgos abiertos) ·
 > Entorno activo: staging (`develop`).
 
 Pymeq es un SaaS multi-tenant en desarrollo. La seguridad se documenta y se prueba contra el
@@ -33,6 +33,7 @@ entornos de terceros.
 
 - [Auditoría de aislamiento multi-tenant (Lab 1, cerrado)](security/audit-tenant-isolation.md)
 - [Auditoría de lógica de negocio (Lab 2, cerrado)](security/audit-business-logic.md)
+- [Threat model (Lab 3, cerrado): TM-01…TM-10](security/threat-model.md)
 - [Índice de hallazgos DS-001…DS-031](security/README.md)
 - [Escáneres en CI (Semgrep informativo · Trivy bloqueante)](security/scanners.md)
 - [Flujo de CI/CD](docs/architecture/ci-cd.md)

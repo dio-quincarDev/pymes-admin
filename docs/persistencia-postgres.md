@@ -93,7 +93,7 @@ Cada servicio tiene su propia secuencia de versiones y su propio `schemas:`. Aut
 
 - `spring-boot-starter-data-jpa`, `postgresql` (runtime), `flyway-core`, `flyway-database-postgresql`
 - `testcontainers-postgresql` para pruebas de integracion (auth y core)
-- Spring Boot: auth `3.4.3`, core `3.5.14` — Java 21.
+- Spring Boot: auth y core `3.5.14` (gateway también) — Java 21.
 
 ## Observaciones Criticas
 

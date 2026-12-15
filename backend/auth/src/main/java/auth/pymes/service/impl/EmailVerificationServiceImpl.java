@@ -14,6 +14,7 @@ import auth.pymes.utils.exception.auth.AuthenticationException;
 import auth.pymes.utils.exception.auth.EmailVerificationTokenInvalidException;
 import auth.pymes.utils.exception.custom.DuplicateResourceException;
 import auth.pymes.utils.exception.custom.InvalidInputException;
+import auth.pymes.utils.tools.ClientIpResolver;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -93,7 +94,7 @@ public class EmailVerificationServiceImpl implements EmailVerificationService {
     @Transactional
     public AuthResponse verifyEmail(VerifyEmailRequest request, HttpServletRequest httpRequest) {
         // Rate limit: prevent email verification spam (by IP)
-        String rateLimitKey = "verify:" + httpRequest.getRemoteAddr();
+        String rateLimitKey = "verify:" + ClientIpResolver.resolve(httpRequest);
         if (!rateLimitService.isAllowed(rateLimitKey)) {
             throw new InvalidInputException(CodigoError.RATE_LIMIT_EXCEEDED, rateLimitService.getRemainingAttempts(rateLimitKey));
         }
