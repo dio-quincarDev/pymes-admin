@@ -149,15 +149,21 @@ secreto sigue sin aplicarse (aceptado).
 Existe rate limit (no lo decía ningún doc): **5 intentos / 15 min**, script Lua atómico,
 clave `login:{remoteAddr}:{email}`. Verificado: 3 fallos → 429; y dos defectos:
 
-1. **Los logins exitosos consumen el balde** → 5 logins correctos en 15 min y recibes 429
-   con tu contraseña válida.
-2. La clave usa `getRemoteAddr()` e **ignora X-Forwarded-For**. En prod auth siempre ve la IP
-   del gateway: el "por IP" es ilusorio y el bloqueo por cuenta es **global** → sabiendo el
-   email de la víctima, 5 intentos fallidos la dejan sin login por 15 min desde cualquier red.
+1. **Los logins exitosos consumían el balde** → 5 logins correctos en 15 min y recibías 429
+   con tu contraseña válida (reproducido: 6º login exitoso → 429 AUTH009).
+   **Cerrado (2026-12-14)**: el login exitoso ahora resetea su balde (`RateLimitService.delete`,
+   best-effort — Redis caído no rompe el login); los fallos siguen contando. Unit:
+   `AuthServiceImplTest` verifica delete en éxito y never en fallo. E2E con imagen
+   reconstruida: 6 logins exitosos → todos 200.
+2. La clave usa `getRemoteAddr()` e **ignora X-Forwarded-For** (sigue abierto). En prod auth
+   siempre ve la IP del gateway: el "por IP" es ilusorio y el bloqueo por cuenta es
+   **global** → sabiendo el email de la víctima, 5 intentos fallidos la dejan sin login
+   por 15 min desde cualquier red.
 
 El DoS de CPU original queda bien cubierto: bcrypt(12) solo se paga con emails válidos y el
 rate limit corta a 5 por cuenta. Fix chico: no contar logins exitosos y/o confiar en el XFF
-del proxy. **Decisión pendiente** (documentado; sin ficha aún).
+del proxy. **La mitad aplicada 2026-12-14** (exitosos ya no consumen el balde); confiar en el
+XFF sigue pendiente de decisión (riesgo: XFF forjable si el gateway no lo normaliza).
 
 ### TM-10 — No-repudio / audit_log
 
@@ -184,7 +190,10 @@ menos los DELETE y leer la **última** entrada del XFF.
    (+ test unitario). Core ya lo hacía bien (404 RES404); auth quedó alineado.
 2. **Timeout de Redis por defecto (60 s)** — **cerrada (2026-12-14)**: `timeout: 3s` +
    `connect-timeout: 2s` en gateway y auth + regresión Testcontainers. Ver TM-08.
-3. **Rate limit del login**: cuenta logins exitosos y usa `getRemoteAddr()` (TM-09).
+3. **Rate limit del login** (TM-09) — **parcial (2026-12-14)**: los logins exitosos ya no
+   consumen el balde (`RateLimitService.delete` al éxito, best-effort; unit verificado).
+   Sigue abierto: la clave usa `getRemoteAddr()` e ignora X-Forwarded-For → bloqueo por
+   cuenta global (DoS dirigido con solo saber el email).
 4. **XFF primera entrada** en audit (TM-10).
 5. **Core sin auditoría de negocio** (TM-10).
 6. **3001/8428 publicados en `0.0.0.0`** y dentro de la red interna (TM-06).

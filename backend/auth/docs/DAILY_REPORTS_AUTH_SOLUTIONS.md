@@ -4,6 +4,38 @@
 
 ---
 
+## 2026-12-14 — TM-09: el login exitoso ya no consume el balde del rate limit
+
+### Contexto
+
+El threat model (TM-09) encontró que el rate limit del login (5 intentos/15 min, Lua atómico)
+contaba **todos** los intentos, incluidos los exitosos: 5 logins correctos en 15 min y el
+usuario legítimo recibía 429 AUTH009 con su contraseña válida. Reproducido en vivo contra la
+imagen sin fix: el 6º login exitivo → 429.
+
+### Qué se hizo
+
+- `RateLimitService.delete(key)`: borra el balde; best-effort (catch + WARN) — Redis caído
+  no rompe el login, consistente con el fail-open del resto del servicio.
+- `AuthServiceImpl.login`: tras validar credenciales, `delete(rateLimitKey)`. Los fallos
+  siguen contando (fuerza bruta sigue cortada a 5).
+
+### Verificación
+
+- Unit `AuthServiceImplTest`: `verify(rateLimitService).delete(...)` en login exitoso;
+  `verify(never()).delete(anyString())` en fallo. 15/15.
+- E2E contra el compose (imagen reconstruida): 6 logins exitosos seguidos → **todos 200**
+  (antes el 6º daba 429).
+
+### Sigue abierto (documentado, no pedido)
+
+La clave sigue siendo `login:{getRemoteAddr()}:{email}` e ignora X-Forwarded-For: en prod
+auth solo ve la IP del gateway, así que el bloqueo por cuenta es global — DoS dirigido con
+solo saber el email de la víctima. Confiar en el XFF exige que el gateway lo normalice
+(XFF forjable), decisión pendiente.
+
+---
+
 ## 2026-12-14 — Observación Lab 3: ruta inexistente devuelve 404 en auth (antes 500 ERR999)
 
 ### Contexto

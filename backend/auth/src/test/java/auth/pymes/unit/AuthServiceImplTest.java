@@ -193,6 +193,8 @@ public class AuthServiceImplTest {
 
         assertThat(response.accessToken()).isEqualTo(accessToken);
         assertThat(response.user().email()).isEqualTo(request.email());
+        // TM-09: el login exitoso resetea el balde (5 logins correctos no deben dar 429)
+        verify(rateLimitService).delete(eq("login:127.0.0.1:" + request.email()));
         verify(jwtService).saveRefreshToken(user, tenant.getId(), refreshToken);
         verify(auditService).record(eq("LOGIN"), eq(tenant.getId()), eq(user.getId()), eq("AUTH"), isNull(),
                 argThat(d -> "LOCAL".equals(d.get("provider")) && "OWNER".equals(d.get("role"))), eq(httpRequest));
@@ -351,6 +353,8 @@ public class AuthServiceImplTest {
 
         assertThatThrownBy(() -> authService.login(request, httpRequest))
                 .isInstanceOf(AuthenticationException.class);
+        // TM-09: el fallo SÍ consume el balde — no se resetea
+        verify(rateLimitService, never()).delete(anyString());
         verify(auditService).recordFailure(eq("LOGIN_FAILED"), isNull(), isNull(), eq("AUTH"), isNull(),
                 argThat(d -> "bad_credentials".equals(d.get("reason"))), eq(httpRequest));
     }

@@ -164,6 +164,9 @@ public class AuthServiceImpl implements AuthService {
             throw new AuthenticationException(INVALID_CREDENTIALS);
         }
 
+        // TM-09: el login exitoso no consume el balde (5 logins correctos no deben dar 429)
+        rateLimitService.delete(rateLimitKey);
+
         List<UserTenant> userTenants = userTenantRepository.findByUserIdAndIsActiveTrue(user.getId());
         UUID activeTenantId = userTenants.isEmpty() ? null : userTenants.get(0).getTenantId();
         String role = userTenants.isEmpty() ? "VIEWER" : userTenants.get(0).getRole().name();
