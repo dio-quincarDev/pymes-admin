@@ -77,11 +77,14 @@ directas; con `~/.m2` local, el árbol completo da ~196.
   Bump a 7.0.7.
 - **Medio, corregido:** pgjdbc 42.7.5 (auth) y 42.7.10 (core) → CVE-2026-54291 (downgrade de
   la autenticación SCRAM). Bump a 42.7.12.
-- **Bajo, corregido en auth (2026-12-14):** Spring Boot actuator → CVE-2026-22731/22733
-  (bypass en endpoints de health). Auth: parent 3.4.3 → 3.5.14 (versión con fix, ≥ 3.5.12);
-  verificado con la suite completa (175 unit + integración) y re-corrida e2e del Lab 3.
-  **Gateway (3.3.10) sigue afectado** → `CVE-2026-22731/22733` permanecen en `.trivyignore`
-  hasta subir ese parent (pide Spring Cloud 2023.0.1 → 2025.x, PR propio).
+- **Bajo, corregido (2026-12-14):** Spring Boot actuator → CVE-2026-22731/22733
+  (bypass en endpoints de health). Auth: parent 3.4.3 → 3.5.14; gateway: 3.3.10 → 3.5.14 +
+  Spring Cloud 2023.0.1 → 2025.0.0 (verificados con las suites completas; en gateway, un
+  test extra afirma que las 3 rutas del yaml bindean — un boot con rutas huérfanas sería
+  un gateway vacío en silencio). El bump de gateway exigió migrar claves: rutas y cors a
+  `spring.cloud.gateway.server.webflux.*` (el namespace corto quedó deprecado con mapeo
+  temporal) y `management.*enabled*` a `access: READ_ONLY` (Boot 3.5 ignora las viejas
+  por tipo incompatible). `.trivyignore` quedó vacío.
 - **~25 npm, pendiente:** axios, vue-i18n, Quasar SSR, picomatch, form-data. La mayoría aplica
   a SSR o al proxy de desarrollo, que este SPA/PWA no usa; el prototype pollution de axios sí
   llega al bundle. Lote de `npm audit` pendiente.
@@ -97,7 +100,8 @@ fallback `tenantId` del `IdempotencyFilter` (código fósil del flujo OAuth prev
 2. ~~Trivy bloqueante solo para backend, con `ignore-unfixed: true`~~ → cerrado: gate de
    backend con `.trivyignore` justificado (ver *Qué corre*), limitado a deps directas.
 3. Lote de dependencias npm.
-4. Bump del parent Spring Boot en auth y gateway (PR propio).
+4. ~~Bump del parent Spring Boot en auth y gateway (PR propio)~~ → cerrado (2026-12-14):
+   auth 3.5.14, gateway 3.5.14 + Cloud 2025.0.0; `.trivyignore` vacío.
 5. SCA completo: cachear `~/.m2` + `dependency:go-offline` en el job Trivy, re-baseline
    (~196) y bumps de parents; recién entonces el gate cubre el árbol completo.
 
