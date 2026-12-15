@@ -51,7 +51,7 @@ navegador → Cloudflare (TLS) → Caddy → gateway:8080 → [red interna] → 
 | TM-05 | Cambio de rol no afecta al token vivo | Elevación de privilegio | **Aceptar**, mismo límite que TM-04 |
 | TM-06 | Llamada directa a `core:8082` con headers forjados | Spoofing interno | **Aceptar + hardening opcional** — reproducido |
 | TM-07 | Gateway punto único de fallo | DoS (disponibilidad) | **Aceptar**, documentado |
-| TM-08 | Redis caído: ¿fail-open o fail-closed? | DoS / elevación | **Fail-open, pero cuesta 2 min por request** |
+| TM-08 | Redis caído: ¿fail-open o fail-closed? | DoS / elevación | **Fail-open en segundos** — fix 2026-12-14 |
 | TM-09 | DoS al login / fuerza bruta | DoS | Rate limit existe; **clave defectuosa en prod** |
 | TM-10 | No-repudio / audit_log | Repudiation | **Parcial** — negocio sin auditar, IP falsificable |
 
@@ -125,21 +125,23 @@ bind de 3001/8428 a `127.0.0.1`.
 
 **Decisión**: aceptar para una PYME en un solo host, documentar SPOF y recuperación manual.
 
-### TM-08 — Redis caído: fail-open... a los 2 minutos
+### TM-08 — Redis caído: fail-open en segundos (fix 2026-12-14)
 
 - Redis arriba: token revocado → 401. ✓
-- Redis caído: el gateway **deja pasar** el token revocado (log: "Redis no disponible ...
-  permitiendo request"), pero solo tras el timeout por defecto de Lettuce (**60 s**), y auth
-  repite la espera con otro timeout síncrono de 60 s → **cada request cuelga ~2 min**.
-  El login también cuelga: una caída de Redis es una caída total con cuelgues, no un
-  fail-open limpio.
+- **Hallazgo original**: el gateway dejaba pasar el token revocado (fail-open correcto para
+  evitar lockout global), pero solo tras el timeout por defecto de Lettuce (**60 s**, nunca
+  configurado), y auth repetía la espera con otro timeout síncrono de 60 s → **cada request
+  colgaba ~2 min** y el login moría colgado. Una caída de Redis era una caída total.
+- **Fix aplicado**: `spring.data.redis.timeout: 3s` + `connect-timeout: 2s` en gateway y
+  auth. La decisión de diseño (fail-open) se conserva; se elimina su precio de latencia.
+  Redis sano responde < 1 ms — 3 s son ~1000× el tiempo sano y >10× una pausa de GC.
+- **Verificado**: e2e contra el compose reconstruido — token revocado con Redis caído pasa
+  en **6.1 s** (antes ~120 s); login falla visible en **3.1 s** (antes colgado >90 s; ahora
+  500 del rate limiter, fail-closed aceptado); Redis de vuelta → blacklist persistida y 401.
+  Regresión automatizada: `TokenBlacklistFailOpenIntegrationTest` (auth, Testcontainers)
+  pausa el contenedor de Redis y afirma fail-open < 10 s — verde 1/1.
 - Logout con Redis caído: **200 pero no revoca** (el catch traga el error) — la revocación
-  es best-effort.
-- Redis de vuelta: la blacklist sobrevivió (RDB al SIGTERM); el token revocado vuelve a dar
-  401.
-
-**Decisión**: el fail-open es correcto (evita lockout global), el costo de latencia no estaba
-documentado. Fix de 2 líneas si se quiere: `spring.data.redis.timeout: 3s` en gateway y auth.
+  sigue siendo best-effort, aceptado.
 
 ### TM-09 — DoS al login / fuerza bruta
 
@@ -177,8 +179,8 @@ menos los DELETE y leer la **última** entrada del XFF.
 
 1. **Ruta inexistente → 500 ERR999** en auth (`NoResourceFoundException` cae al handler
    genérico) en vez de 404. Sin fuga, ensucia logs y asusta a quien depura.
-2. **Timeout de Redis por defecto (60 s)** convierte una caída de Redis en cuelgues de ~2 min
-   por request (TM-08). Fix: `spring.data.redis.timeout: 3s`.
+2. **Timeout de Redis por defecto (60 s)** — **cerrada (2026-12-14)**: `timeout: 3s` +
+   `connect-timeout: 2s` en gateway y auth + regresión Testcontainers. Ver TM-08.
 3. **Rate limit del login**: cuenta logins exitosos y usa `getRemoteAddr()` (TM-09).
 4. **XFF primera entrada** en audit (TM-10).
 5. **Core sin auditoría de negocio** (TM-10).

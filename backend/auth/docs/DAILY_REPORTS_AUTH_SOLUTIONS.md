@@ -6,6 +6,38 @@ Este documento registra de manera cronológica el historial de decisiones técni
 
 ---
 
+## 2026-12-14 — TM-08: fail-open de blacklist en segundos (timeout Lettuce 60 s → 3 s)
+
+### Contexto
+
+El threat model del Lab 3 (`security/threat-model.md`, TM-08) encontró que el fail-open de
+la blacklist —decisión de diseño correcta para evitar lockout global (entrada "fail-open en
+blacklist check")— tenía un costo escondido: nunca se configuró `spring.data.redis.timeout`,
+así que Lettuce esperaba sus 60 s por defecto. Una caída de Redis no era "revocación
+degradada": cada request colgaba ~2 min (60 s gateway + 60 s auth) y el login moría colgado.
+
+### Qué se hizo
+
+- `application.yaml` (auth y gateway): `spring.data.redis.timeout: 3s` +
+  `connect-timeout: 2s`. El fail-open se conserva; se elimina su precio de latencia. Redis
+  sano responde < 1 ms: 3 s son ~1000× el tiempo sano y >10× una pausa de GC de la JVM.
+- **Regresión nueva** `integration/TokenBlacklistFailOpenIntegrationTest`: pausa el contenedor
+  de Redis (pause, no stop — stop reasigna el puerto mapeado y deja la conexión del contexto
+  compartido apuntando a un puerto muerto) y afirma `isTokenRevoked` fail-open < 10 s.
+
+### Verificación
+
+- `./mvnw verify -Dspring.profiles.active=integration -Dit.test=TokenBlacklistFailOpenIntegrationTest`
+  → Tests run: 1, Failures: 0, Errors: 0 (~19 s).
+- E2E contra el compose reconstruido (imágenes nuevas de auth y gateway): token revocado con
+  Redis parado → **200 en 6.1 s** (fail-open; antes 000 a los 90 s); login con Redis parado →
+  **500 ERR999 en 3.1 s** (falla rápido y visible; antes colgado > 90 s); Redis de vuelta →
+  blacklist persistida (RDB del SIGTERM) y 401 de nuevo.
+- Conocido y aceptado: el login sigue fail-closed con Redis caído (el rate limiter no tiene
+  fail-open) y el logout durante la caída devuelve 200 sin revocar (best-effort).
+
+---
+
 ## 2026-09-25 — OCI Email Delivery agnóstico `MAIL_FROM` + reemplazo SMTP corrupto + CD alineado
 
 ### Contexto

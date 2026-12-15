@@ -11,6 +11,9 @@ spring:
     redis:
       host: ${REDIS_HOST}
       port: ${REDIS_PORT:6379}
+      # TM-08: default 60s colgaba cada request ~2 min con Redis caído
+      timeout: 3s
+      connect-timeout: 2s
 
   cloud:
     gateway:

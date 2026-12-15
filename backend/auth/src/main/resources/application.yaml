@@ -32,6 +32,9 @@ spring:
       host: ${REDIS_HOST}
       port: ${REDIS_PORT}
       database: 0
+      # TM-08: default 60s colgaba cada request ~2 min con Redis caído
+      timeout: 3s
+      connect-timeout: 2s
 
   mail:
     host: ${SPRING_MAIL_HOST:smtp.gmail.com}
