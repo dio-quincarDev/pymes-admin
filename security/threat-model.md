@@ -1,0 +1,224 @@
+# Lab 3 — Threat model del stack desplegado
+
+Modelo de amenazas construido y **verificado dinámicamente** contra el stack local
+(`docker compose up -d`, código de `develop` `f5e818f`, verificación 14–15 dic 2026).
+Cada amenaza (TM-01 a TM-10) se probó en vivo: lo que sigue no es una lista de "posibles"
+riesgos, es el comportamiento observado con respuestas HTTP y logs reales.
+
+Método: enumerar actores y límites de confianza, derivar amenazas con STRIDE, y reproducir
+cada una con el stack corriendo. El objetivo no es solo clasificar: es decidir qué se acepta,
+qué se arregla y qué se documenta como límite conocido.
+
+## Actores
+
+| Actor | Qué tiene | Qué quiere |
+|---|---|---|
+| Usuario sin empresa | JWT válido sin `tenantId` (recién registrado, membresía inactiva) | Entrar a datos de una empresa ajena |
+| Miembro degradado/expulsado | Access token emitido cuando era OWNER | Seguir operando con privilegios viejos |
+| Empresa suspendida (shutdown) | Tokens emitidos antes de la suspensión | Seguir leyendo/escribiendo su empresa |
+| Atacante en la red interna | Ejecución de código en un contenedor (`grafana`, `db-backup`, ...) | Leer/escribir cualquier empresa sin JWT |
+| Atacante externo | Solo 22/80/443 abiertos | DoS al login, bloquear cuentas ajenas |
+| Operador / auditor | Acceso al host y a la base | Reconstruir quién hizo qué (no-repudio) |
+
+## Límites de confianza
+
+```
+navegador → Cloudflare (TLS) → Caddy → gateway:8080 → [red interna] → core:8082 / auth:8081
+                                                       ↘ redis (blacklist + rate limit)
+                                                       ↘ postgres (auth, core)
+```
+
+- **El gateway es el único validador**: firma de JWT, blacklist, reescritura de headers
+  (`X-Tenant-Id`, `X-User-Role`, ...). Borra los headers de identidad que manda el cliente
+  (verificado: token A + `X-Tenant-Id` de B → 403 mismatch).
+- **Dentro de la red interna no hay autenticación**: core (`SecurityConfig`:
+  `anyRequest().permitAll()`) y el `RoleHeaderFilter` confían en los headers tal cual.
+  El `TenantValidationFilter` solo exige que `X-Tenant-Id` exista, no que esté firmado.
+- **Auth valida su propio JWT** pero su blacklist también falla-open si Redis no está.
+- **Frontend** vive en `proxy-caddy-network`, no en la interna; 8081/8082 no se publican.
+- Observabilidad: grafana (3001) y VictoriaMetrics (8428, sin auth) se publican en `0.0.0.0`
+  del host y viven en la red interna. El firewall de staging tapa esos puertos; bindearlos a
+  `127.0.0.1` es hardening pendiente.
+
+## Resumen STRIDE
+
+| # | Amenaza | Categoría STRIDE | Veredicto |
+|---|---|---|---|
+| TM-01 | Token sin empresa contra rutas core | Elevación de privilegio | **Cerrado** — 403 en todas |
+| TM-02 | Rutas auth sin tenant (`/tenants`, `/invitations`, `/users/me`) | Spoofing / info | **Cerrado** — vacío o TNT005 |
+| TM-03 | `pendingTenant` viejo / entrar sin `select` | Elevación de privilegio | **Cerrado** — cosmético |
+| TM-04 | Access token sobrevive al shutdown del tenant | Elevación (persistente) | **Aceptar**, límite 15 min (DS-005) |
+| TM-05 | Cambio de rol no afecta al token vivo | Elevación de privilegio | **Aceptar**, mismo límite que TM-04 |
+| TM-06 | Llamada directa a `core:8082` con headers forjados | Spoofing interno | **Aceptar + hardening opcional** — reproducido |
+| TM-07 | Gateway punto único de fallo | DoS (disponibilidad) | **Aceptar**, documentado |
+| TM-08 | Redis caído: ¿fail-open o fail-closed? | DoS / elevación | **Fail-open, pero cuesta 2 min por request** |
+| TM-09 | DoS al login / fuerza bruta | DoS | Rate limit existe; **clave defectuosa en prod** |
+| TM-10 | No-repudio / audit_log | Repudiation | **Parcial** — negocio sin auditar, IP falsificable |
+
+## Detalle y evidencia
+
+### TM-01 — Token sin empresa contra core
+
+Token recién emitido sin `tenantId` (claims `{"tenantId": null, "role": "VIEWER", "plan": "FREE"}`)
+contra 6 rutas core (GET/POST productos, facturas, setup, analytics): **403
+`{"error":"Missing authenticated tenant","status":403}`** en todas. El gateway borra el header
+si el claim es nulo y el `TenantValidationFilter` de core exige `X-Tenant-Id`. Cerrado.
+
+### TM-02 — Rutas de auth sin empresa
+
+`GET /tenants` → 200 con lista **vacía**; `POST /tenants/select` a empresa ajena → 403 TNT005;
+`GET /invitations` → 200 vacío; `GET /users/me` → solo perfil propio. Sin fuga. Cerrado.
+
+### TM-03 — `pendingTenant`
+
+`pendingTenant` es solo `{name, slug}` en localStorage para prellenar el registro; **nunca se
+envía al servidor** y `clearSession()` lo limpia (2 tests unitarios). Membresía inactiva →
+login emite token **sin empresa** (corta al emitir, no en la UI); `select` a membresía
+inactiva → 403 TNT005; registro con slug ajeno → 409 TNT003. Lo peor es cosmético: un nombre
+viejo prellenado en el formulario. Cerrado.
+
+### TM-04 — Token tras shutdown del tenant
+
+`./security/repro/lab1-isolation.sh ds005`: tras `DELETE /tenants/{B}` (200), el **mismo
+access token sigue operando (200)** hasta sus 15 min; el **refresh muere** (401 AUTH004).
+Revocación instantánea costaría una consulta a Redis por request en el gateway; aceptado y
+documentado como límite de sesión. Si aparece un requisito real, la versión de sesión cierra
+TM-04 y TM-05 juntos.
+
+### TM-05 — Rol cambiado, token vivo
+
+C degradado a VIEWER en la base; el token viejo (emitido como OWNER) **crea y borra
+proveedores (200/204)**; tras refresh, el token nuevo dice `role: VIEWER` y recibe 403 ROLE003.
+Misma raíz que TM-04: el token congela la identidad hasta expirar. Aceptado con el mismo
+límite de 15 min.
+
+### TM-06 — Llamada interna con headers forjados **(reproducido)**
+
+Desde cualquier contenedor de `pymes-internal-network` (ej. `grafana`), sin JWT:
+
+| Prueba | Resultado |
+|---|---|
+| `GET core:8082/.../productos` + `X-Tenant-Id` de B | **200** — lee datos de B |
+| Mismo ataque con tenant de A | **200** — cross-tenant |
+| `POST /core/proveedores` + `X-User-Role: OWNER` | **200** — crea en B sin token |
+| `DELETE` con headers forjados | **204** |
+| Sin `X-Tenant-Id` | 403 (el filtro corta) |
+| Por el gateway con token A + header de B | 403 mismatch — el gateway manda |
+
+**Precondición**: ejecución de código en un contenedor de la red interna (no es un ataque
+directo desde internet). **Decisión**: aceptar la red interna como zona de confianza y
+documentarlo. Hardening barato opcional: header secreto gateway→core (`X-Internal-Token`) y
+bind de 3001/8428 a `127.0.0.1`.
+
+### TM-07 — Gateway, punto único de fallo
+
+- 1 instancia, sin réplicas, sin HA; `restart: on-failure` (una parada **manual** no se
+  auto-reinicia, verificado).
+- Caída simulada: API 000, el frontend sigue sirviendo 200 pero la app es inservible;
+  arranque en frío hasta healthy ~7 s.
+- Sin `response-timeout`, CircuitBreaker, Retry ni rate limit en las rutas; el healthcheck
+  existe pero Docker no reinicia un contenedor *unhealthy* (no hay autoheal).
+- `/actuator/*` del gateway: solo `health,info,prometheus`; en stg Caddy sirve el SPA para
+  esas rutas (text/html), no quedan expuestos.
+- El restart automático por crash real del JVM quedó **sin verificar** (PID 1 ignora SIGKILL
+  desde dentro del namespace).
+
+**Decisión**: aceptar para una PYME en un solo host, documentar SPOF y recuperación manual.
+
+### TM-08 — Redis caído: fail-open... a los 2 minutos
+
+- Redis arriba: token revocado → 401. ✓
+- Redis caído: el gateway **deja pasar** el token revocado (log: "Redis no disponible ...
+  permitiendo request"), pero solo tras el timeout por defecto de Lettuce (**60 s**), y auth
+  repite la espera con otro timeout síncrono de 60 s → **cada request cuelga ~2 min**.
+  El login también cuelga: una caída de Redis es una caída total con cuelgues, no un
+  fail-open limpio.
+- Logout con Redis caído: **200 pero no revoca** (el catch traga el error) — la revocación
+  es best-effort.
+- Redis de vuelta: la blacklist sobrevivió (RDB al SIGTERM); el token revocado vuelve a dar
+  401.
+
+**Decisión**: el fail-open es correcto (evita lockout global), el costo de latencia no estaba
+documentado. Fix de 2 líneas si se quiere: `spring.data.redis.timeout: 3s` en gateway y auth.
+
+### TM-09 — DoS al login / fuerza bruta
+
+Existe rate limit (no lo decía ningún doc): **5 intentos / 15 min**, script Lua atómico,
+clave `login:{remoteAddr}:{email}`. Verificado: 3 fallos → 429; y dos defectos:
+
+1. **Los logins exitosos consumen el balde** → 5 logins correctos en 15 min y recibes 429
+   con tu contraseña válida.
+2. La clave usa `getRemoteAddr()` e **ignora X-Forwarded-For**. En prod auth siempre ve la IP
+   del gateway: el "por IP" es ilusorio y el bloqueo por cuenta es **global** → sabiendo el
+   email de la víctima, 5 intentos fallidos la dejan sin login por 15 min desde cualquier red.
+
+El DoS de CPU original queda bien cubierto: bcrypt(12) solo se paga con emails válidos y el
+rate limit corta a 5 por cuenta. Fix chico: no contar logins exitosos y/o confiar en el XFF
+del proxy. **Decisión pendiente** (documentado; sin ficha aún).
+
+### TM-10 — No-repudio / audit_log
+
+- Eventos auth auditados con `REQUIRES_NEW` (sobreviven al rollback): LOGIN, LOGIN_FAILED
+  (con email y motivo), LOGOUT, REGISTER, ROLE_CHANGE, MEMBER_REMOVED, PASSWORD_RESET,
+  TENANT_CREATED. Los fallos pre-login se registran desde V4 (`tenant_id` nullable).
+- **La IP es falsificable**: `extractIpAddress` toma la **primera** entrada del
+  `X-Forwarded-For`, y Cloudflare **añade** la real al final. Verificado: login con
+  `X-Forwarded-For: 8.8.8.8` → `audit_log.ip_address = 8.8.8.8`.
+- **El negocio no deja rastro**: 0 filas de recursos de negocio; crear/borrar facturas,
+  productos, gastos, proveedores no se audita (el audit vive en auth; core no llama). Las
+  llamadas forjadas de TM-06 tampoco, por definición.
+- Latente: `audit_log.tenant_id ... ON DELETE CASCADE` — un borrado físico de empresa se
+  llevaría su historial (hoy el shutdown es soft).
+
+**Decisión**: no-repudio parcial aceptado por ahora; candidato a ficha: auditar en core al
+menos los DELETE y leer la **última** entrada del XFF.
+
+## Observaciones nuevas (sin ficha aún)
+
+1. **Ruta inexistente → 500 ERR999** en auth (`NoResourceFoundException` cae al handler
+   genérico) en vez de 404. Sin fuga, ensucia logs y asusta a quien depura.
+2. **Timeout de Redis por defecto (60 s)** convierte una caída de Redis en cuelgues de ~2 min
+   por request (TM-08). Fix: `spring.data.redis.timeout: 3s`.
+3. **Rate limit del login**: cuenta logins exitosos y usa `getRemoteAddr()` (TM-09).
+4. **XFF primera entrada** en audit (TM-10).
+5. **Core sin auditoría de negocio** (TM-10).
+6. **3001/8428 publicados en `0.0.0.0`** y dentro de la red interna (TM-06); bind a
+   `127.0.0.1` recomendado.
+
+## Limitaciones conocidas de este lab
+
+- Verificación **solo local** (`docker compose`, semilla `security/repro/seed.sh`); no se
+  ejecutó nada contra staging. El comportamiento de Cloudflare/Caddy se razonó desde
+  `docs/strategies/INFRA_STRATEGY.md`, no se probó.
+- El restart automático ante un crash real del JVM no se pudo simular (PID 1 ignora SIGKILL
+  desde dentro del namespace).
+- No se probó el camino Grafana-admin → datasource → core (Grafana no es un proxy HTTP
+  arbitrario); el vector TM-06 es "código en un contenedor", no "login de Grafana".
+- No se auditaron las 9 CTE analíticas ni el frontend (JS) en este lab.
+
+## Cómo reproducir
+
+Requisitos: Docker, `jq`, `python3`, stack levantado y `.security-env` generado.
+
+```bash
+docker compose up -d
+./security/repro/seed.sh          # siembra A/B/C; contraseña del lab en .security-env
+./security/repro/lab1-isolation.sh ds005   # TM-04 tal cual
+```
+
+El resto de las amenazas fueron pruebas puntuales con `curl` contra el stack local (headers
+forjados desde un contenedor de la red interna, paradas de redis/gateway, martillo de login).
+Los comandos exactos están en este documento; al ser mutaciones de estado, cada una restauró
+el lab al terminar (membresía de C, shutdown de B, contadores de rate limit, proveedor de
+prueba borrado).
+
+> **Solo entorno local.** Los usuarios son de prueba (`@audit-test.local`). No ejecutar contra
+> staging o producción.
+
+## Atribución
+
+Los hallazgos originales del perímetro (DS-001 a DS-011) son de **DEXA Panamá** (auditoría
+estática del commit `759f6d00`, 2026-10-31). Este threat model —actores, límites de confianza,
+escenarios TM-01 a TM-10— y toda la reproducción dinámica contra el stack real son trabajo
+propio sobre la verificación previa (`a42b949`, remediación `b0a3704`, Labs 1–2 en
+`f5e818f`).

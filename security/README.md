@@ -14,7 +14,7 @@ por dentro y dejar un rastro reproducible de cada hallazgo.
 |---|---|---|
 | 1 — Aislamiento multi-tenant | [`audit-tenant-isolation.md`](audit-tenant-isolation.md) | Cerrado (5 hallazgos) |
 | 2 — Lógica de negocio | [`audit-business-logic.md`](audit-business-logic.md) | Cerrado (DS-031, DS-004, DS-008, DS-009, DS-010, DS-011 y DS-030; 0 abiertos) |
-| 3 — Threat model | `threat-model-*.md` | Pendiente |
+| 3 — Threat model | [`threat-model.md`](threat-model.md) | Cerrado (TM-01..TM-10 reproducidos; 6 observaciones nuevas sin ficha) |
 | Fase 2 — Escáneres en CI | [`scanners.md`](scanners.md) | Semgrep informativo · Trivy backend bloqueante (deps directas) |
 
 Hallazgos del Lab 1:
@@ -70,6 +70,8 @@ mutan (B se reactiva tras DS-005, C recupera su membresía tras DS-002). Los acc
 security/
 ├── README.md                    # este índice
 ├── audit-tenant-isolation.md    # entregable Lab 1
+├── audit-business-logic.md      # entregable Lab 2
+├── threat-model.md              # entregable Lab 3 (actores, STRIDE, veredictos)
 ├── scanners.md                  # Semgrep + Trivy en CI (Fase 2)
 ├── findings/
 │   └── DS-XXX.md                # un documento por hallazgo (repro + evidencia + fix)
