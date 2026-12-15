@@ -29,9 +29,10 @@ disponibilidad y trazabilidad, no en las puertas.
 - DS-012 (la última alta de DEXA) cerrado en paralelo por el dueño (`7118002`): analítica ya
   no re-divide `unit_price` por `conversion_factor`.
 
-**Estado:** 2 de 6 observaciones del Lab 3 cerradas. Pendientes: rate limit del login
-(clave `getRemoteAddr()` tras el proxy), IP del audit vía XFF, auditoría de negocio en core,
-bind de 3001/8428 a localhost.
+**Estado:** 3 de 6 observaciones del Lab 3 cerradas. Pendientes: rate limit del login
+(clave `getRemoteAddr()` tras el proxy), IP del audit vía XFF, auditoría de negocio en core.
+El bind de 3001/8428 a `127.0.0.1` se cerró aparte (compose; VM sin auth ya no es
+alcanzable desde fuera del host — completa DS-028, cuya otra mitad era `GRAFANA_PASSWORD`).
 
 ---
 

@@ -36,9 +36,9 @@ navegador → Cloudflare (TLS) → Caddy → gateway:8080 → [red interna] → 
   El `TenantValidationFilter` solo exige que `X-Tenant-Id` exista, no que esté firmado.
 - **Auth valida su propio JWT** pero su blacklist también falla-open si Redis no está.
 - **Frontend** vive en `proxy-caddy-network`, no en la interna; 8081/8082 no se publican.
-- Observabilidad: grafana (3001) y VictoriaMetrics (8428, sin auth) se publican en `0.0.0.0`
-  del host y viven en la red interna. El firewall de staging tapa esos puertos; bindearlos a
-  `127.0.0.1` es hardening pendiente.
+- Observabilidad: grafana (3001) y VictoriaMetrics (8428, sin auth) viven en la red interna.
+  **Fix 2026-12-14**: ya bindean a `127.0.0.1` (antes `0.0.0.0`). El scrape y el datasource
+  usan hostname interno (`pymes-victoriametrics:8428`), no el puerto publicado.
 
 ## Resumen STRIDE
 
@@ -108,7 +108,8 @@ Desde cualquier contenedor de `pymes-internal-network` (ej. `grafana`), sin JWT:
 **Precondición**: ejecución de código en un contenedor de la red interna (no es un ataque
 directo desde internet). **Decisión**: aceptar la red interna como zona de confianza y
 documentarlo. Hardening barato opcional: header secreto gateway→core (`X-Internal-Token`) y
-bind de 3001/8428 a `127.0.0.1`.
+bind de 3001/8428 a `127.0.0.1` — **este último aplicado 2026-12-14** (compose); el header
+secreto sigue sin aplicarse (aceptado).
 
 ### TM-07 — Gateway, punto único de fallo
 
@@ -186,8 +187,11 @@ menos los DELETE y leer la **última** entrada del XFF.
 3. **Rate limit del login**: cuenta logins exitosos y usa `getRemoteAddr()` (TM-09).
 4. **XFF primera entrada** en audit (TM-10).
 5. **Core sin auditoría de negocio** (TM-10).
-6. **3001/8428 publicados en `0.0.0.0`** y dentro de la red interna (TM-06); bind a
-   `127.0.0.1` recomendado.
+6. **3001/8428 publicados en `0.0.0.0`** y dentro de la red interna (TM-06).
+   **Cerrada (2026-12-14)**: bind a `127.0.0.1` en el compose — verificado con curl desde
+   la IP de LAN (000, antes llegaba) y loopback intacto (200). VM sin auth ya no es
+   alcanzable desde fuera del host. Cierre parcial de DS-028 (la otra mitad,
+   `GRAFANA_PASSWORD`, ya estaba).
 
 ## Limitaciones conocidas de este lab
 
