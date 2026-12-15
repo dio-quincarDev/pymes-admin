@@ -34,7 +34,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -460,7 +459,7 @@ public class InvitationServiceImplTest {
                     null,
                     true
             ));
-            when(tenantRepository.findById(tenantId)).thenReturn(Optional.of(Tenant.builder().id(tenantId).name("Acme Corp").build()));
+            when(tenantRepository.findByIdForUpdate(tenantId)).thenReturn(Optional.of(Tenant.builder().id(tenantId).name("Acme Corp").build()));
             when(userRepository.findById(inviterId)).thenReturn(Optional.of(UserEntity.builder().id(inviterId).name("Admin").build()));
 
             invitationService.acceptInvitation(token, email);
@@ -682,7 +681,7 @@ public class InvitationServiceImplTest {
 
             when(invitationRepository.findByTokenAndAcceptedAtIsNull("valid-token")).thenReturn(Optional.of(invitation));
             when(userRepository.existsByEmail("new@example.com")).thenReturn(false);
-            when(tenantRepository.findById(invitation.getTenantId())).thenReturn(Optional.of(tenant));
+            when(tenantRepository.findByIdForUpdate(invitation.getTenantId())).thenReturn(Optional.of(tenant));
             when(passwordEncoder.encode("SecurePass123!")).thenReturn("hashed");
             when(userRepository.save(any())).thenReturn(savedUser);
             when(userTenantRepository.save(any())).thenReturn(UserTenant.builder().build());
@@ -750,7 +749,7 @@ public class InvitationServiceImplTest {
 
             when(invitationRepository.findByTokenAndAcceptedAtIsNull("valid-token")).thenReturn(Optional.of(invitation));
             when(userRepository.existsByEmail("new@example.com")).thenReturn(false);
-            when(tenantRepository.findById(invitation.getTenantId())).thenReturn(Optional.empty());
+            when(tenantRepository.findByIdForUpdate(invitation.getTenantId())).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> invitationService.registerAndAccept("valid-token", buildRequest()))
                     .isInstanceOf(ResourceNotFoundException.class)
@@ -766,7 +765,7 @@ public class InvitationServiceImplTest {
 
             when(invitationRepository.findByTokenAndAcceptedAtIsNull("valid-token")).thenReturn(Optional.of(invitation));
             when(userRepository.existsByEmail("New@Example.COM")).thenReturn(false);
-            when(tenantRepository.findById(invitation.getTenantId())).thenReturn(Optional.of(tenant));
+            when(tenantRepository.findByIdForUpdate(invitation.getTenantId())).thenReturn(Optional.of(tenant));
             when(passwordEncoder.encode(anyString())).thenReturn("hashed");
             when(userRepository.save(any())).thenReturn(savedUser);
             when(userTenantRepository.save(any())).thenReturn(UserTenant.builder().build());

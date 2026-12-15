@@ -14,6 +14,7 @@ import auth.pymes.common.models.enums.PlanName;
 import auth.pymes.common.models.enums.RoleName;
 import auth.pymes.common.models.mappers.TenantMapper;
 import auth.pymes.common.models.mappers.UserMapper;
+import auth.pymes.repositories.RefreshTokenRepository;
 import auth.pymes.repositories.TenantRepository;
 import auth.pymes.repositories.UserEntityRepository;
 import auth.pymes.repositories.UserTenantRepository;
@@ -53,6 +54,8 @@ public class TenantServiceImplTest {
     private TenantRepository tenantRepository;
     @Mock
     private UserTenantRepository userTenantRepository;
+    @Mock
+    private RefreshTokenRepository refreshTokenRepository;
     @Mock
     private JwtService jwtService;
     @Mock
@@ -104,6 +107,7 @@ public class TenantServiceImplTest {
         when(auth.getPrincipal()).thenReturn(user);
 
         when(userRepository.findByEmail(email)).thenReturn(Optional.of(user));
+        when(userRepository.findByIdForUpdate(user.getId())).thenReturn(Optional.of(user));
         when(userTenantRepository.countByUserIdAndRole(user.getId(), RoleName.OWNER)).thenReturn(0L);
         when(tenantRepository.existsBySlug("new-space")).thenReturn(false);
 
@@ -118,7 +122,8 @@ public class TenantServiceImplTest {
 
         // Assert
         assertThat(response.name()).isEqualTo("New Space");
-        verify(tenantRepository).save(any(Tenant.class));
+        // FREE = owner + 1 (regla de producto)
+        verify(tenantRepository).save(argThat(t -> t.getMaxUsers() == 2));
     }
 
     @Test
@@ -165,6 +170,7 @@ public class TenantServiceImplTest {
         when(auth.getPrincipal()).thenReturn(user);
 
         when(userRepository.findByEmail(user.getEmail())).thenReturn(Optional.of(user));
+        when(userRepository.findByIdForUpdate(user.getId())).thenReturn(Optional.of(user));
         when(userTenantRepository.countByUserIdAndRole(user.getId(), RoleName.OWNER)).thenReturn(1L);
 
         CreateTenantRequest request = new CreateTenantRequest("Too Many", "too-many", "TECH");
@@ -234,6 +240,7 @@ public class TenantServiceImplTest {
 
         // Assert
         verify(tenantRepository).save(argThat(t -> !t.getIsActive()));
+        verify(refreshTokenRepository).deleteByTenantId(tenantId);
     }
 
     @Test

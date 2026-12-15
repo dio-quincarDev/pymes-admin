@@ -7,14 +7,17 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.UUID;
+
 @Tag(name = "Reportes", description = "Monthly report generation and delivery")
 @RequestMapping(CorePath.V1_ROUTE + CorePath.CORE_ROUTE + CorePath.REPORTES_ROUTE)
 public interface MonthlyReportApi {
 
-    @Operation(summary = "Trigger monthly report (dryRun validates without sending)")
+    @Operation(summary = "Generate the monthly report for the authenticated tenant only (dryRun validates without sending)")
     @PostMapping("/monthly")
     @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
     ResponseEntity<String> monthly(
+            @RequestHeader("X-Tenant-Id") UUID tenantId,
             @RequestParam String period,
             @RequestParam(defaultValue = "true") boolean dryRun);
 }

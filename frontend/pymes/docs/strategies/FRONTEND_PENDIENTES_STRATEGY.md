@@ -104,6 +104,8 @@ Diseñados SOBRE el resultado de Fase 4. El workflow depurado define:
 
 ### Fase 5b — Botones e Iconos ✅ CERRADO (2026-08-18 `f31a561`)
 
+> Estado verificado 2026-12-08: `BaseButton.vue` eliminado, 0 usos en `src/`, 167 `q-btn`.
+
 **Problema:** Dos sistemas paralelos (`BaseButton` 68 usos + `q-btn` 81 usos). Tres formas de colorear iconos (Quasar prop, CSS class, inline style). `BaseButton` hardcodea hex. Colores fuera de tema (`red`, `amber`).
 
 **Solución:**

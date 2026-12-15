@@ -16,13 +16,14 @@ import auth.pymes.common.models.enums.PlanName;
 import auth.pymes.common.models.enums.RoleName;
 import auth.pymes.common.models.mappers.TenantMapper;
 import auth.pymes.common.models.mappers.UserMapper;
-import auth.pymes.repositories.AuditLogRepository;
 import auth.pymes.repositories.RefreshTokenRepository;
 import auth.pymes.repositories.TenantRepository;
 import auth.pymes.repositories.UserEntityRepository;
 import auth.pymes.repositories.UserTenantRepository;
+import auth.pymes.service.AuditService;
 import auth.pymes.service.EmailVerificationService;
 import auth.pymes.service.JwtService;
+import auth.pymes.service.TenantService;
 import auth.pymes.service.impl.AuthServiceImpl;
 import auth.pymes.utils.exception.auth.AuthenticationException;
 import auth.pymes.utils.exception.auth.AuthorizationException;
@@ -30,7 +31,6 @@ import auth.pymes.utils.exception.custom.DuplicateResourceException;
 import auth.pymes.utils.exception.custom.InvalidInputException;
 import auth.pymes.utils.exception.token.TokenExpiredException;
 import jakarta.servlet.http.HttpServletRequest;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -61,7 +61,7 @@ public class AuthServiceImplTest {
     private UserTenantRepository userTenantRepository;
 
     @Mock
-    private AuditLogRepository auditLogRepository;
+    private AuditService auditService;
 
     @Mock
     private RefreshTokenRepository refreshTokenRepository;
@@ -86,6 +86,9 @@ public class AuthServiceImplTest {
 
     @Mock
     private EmailVerificationService emailVerificationService;
+
+    @Mock
+    private TenantService tenantService;
 
     @Mock
     private HttpServletRequest httpRequest;
@@ -132,7 +135,7 @@ public class AuthServiceImplTest {
 
         when(passwordEncoder.encode(any())).thenReturn("encoded-password");
         when(userRepository.save(any())).thenReturn(user);
-        when(tenantRepository.save(any())).thenReturn(tenant);
+        when(tenantService.createFreeTenantForOwner(any(), any(), any(), any())).thenReturn(tenant);
         when(userMapper.toResponse(any())).thenReturn(new UserEntityResponse(user.getId(), user.getEmail(), user.getName(), null, AuthProvider.LOCAL, null, null, null));
         when(tenantMapper.toResponse(any())).thenReturn(new TenantResponse(tenant.getId(), tenant.getName(), tenant.getSlug(), PlanName.FREE, null, null));
         
@@ -158,6 +161,7 @@ public class AuthServiceImplTest {
         UserEntity user = UserEntity.builder()
                 .id(UUID.randomUUID())
                 .email(request.email())
+                .provider(AuthProvider.LOCAL)
                 .isActive(true)
                 .emailVerifiedAt(ZonedDateTime.now())
                 .build();
@@ -189,7 +193,11 @@ public class AuthServiceImplTest {
 
         assertThat(response.accessToken()).isEqualTo(accessToken);
         assertThat(response.user().email()).isEqualTo(request.email());
+        // TM-09: el login exitoso resetea el balde (5 logins correctos no deben dar 429)
+        verify(rateLimitService).delete(eq("login:127.0.0.1:" + request.email()));
         verify(jwtService).saveRefreshToken(user, tenant.getId(), refreshToken);
+        verify(auditService).record(eq("LOGIN"), eq(tenant.getId()), eq(user.getId()), eq("AUTH"), isNull(),
+                argThat(d -> "LOCAL".equals(d.get("provider")) && "OWNER".equals(d.get("role"))), eq(httpRequest));
     }
 
     @Test
@@ -209,6 +217,8 @@ public class AuthServiceImplTest {
         verify(jwtService).revokeToken(accessToken);
         verify(jwtService).extractUserId(accessToken);
         verify(refreshTokenRepository).deleteByUserId(userId);
+        verify(auditService).record(eq("LOGOUT"), isNull(), eq(userId), eq("AUTH"), isNull(),
+                argThat(d -> Boolean.TRUE.equals(d.get("sessionsRevoked"))), eq(httpRequest));
     }
 
     @Test
@@ -253,7 +263,7 @@ public class AuthServiceImplTest {
         UserEntity user = UserEntity.builder().id(userId).email("user@example.com").isActive(true).build();
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
 
-        Tenant tenant = Tenant.builder().id(tenantId).name("Active Tenant").plan(PlanName.FREE).build();
+        Tenant tenant = Tenant.builder().id(tenantId).name("Active Tenant").plan(PlanName.FREE).isActive(true).build();
         UserTenant userTenant = UserTenant.builder().tenantId(tenantId).role(RoleName.ADMIN).isActive(true).build();
         
         when(userTenantRepository.findByUserIdAndTenantId(userId, tenantId)).thenReturn(Optional.of(userTenant));
@@ -269,6 +279,57 @@ public class AuthServiceImplTest {
 
         assertThat(response.accessToken()).isEqualTo("new-access");
         verify(jwtService).saveRefreshToken(user, tenantId, "new-refresh");
+    }
+
+    @Test
+    void refreshToken_WithInactiveTenant_ThrowsAuthorizationException() {
+        String refreshToken = "valid-refresh-token";
+        TokenRefreshRequest request = new TokenRefreshRequest(refreshToken);
+
+        UUID userId = UUID.randomUUID();
+        UUID tenantId = UUID.randomUUID();
+        when(jwtService.validateAndRevokeRefreshToken(refreshToken))
+                .thenReturn(new JwtService.RefreshTokenValidation(userId, tenantId));
+
+        UserEntity user = UserEntity.builder().id(userId).email("user@example.com").isActive(true).build();
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+
+        Tenant tenant = Tenant.builder().id(tenantId).name("Suspended Tenant").plan(PlanName.FREE).isActive(false).build();
+        UserTenant userTenant = UserTenant.builder().tenantId(tenantId).role(RoleName.OWNER).isActive(true).build();
+
+        when(userTenantRepository.findByUserIdAndTenantId(userId, tenantId)).thenReturn(Optional.of(userTenant));
+        when(tenantRepository.findById(tenantId)).thenReturn(Optional.of(tenant));
+
+        assertThatThrownBy(() -> authService.refreshToken(request))
+                .isInstanceOf(AuthorizationException.class);
+        verify(jwtService, never()).generateAccessToken(any(), any(), any(), any());
+    }
+
+    @Test
+    void refreshToken_WithRevokedMembership_DoesNotReuseInactiveRelation() {
+        String refreshToken = "valid-refresh-token";
+        TokenRefreshRequest request = new TokenRefreshRequest(refreshToken);
+
+        UUID userId = UUID.randomUUID();
+        UUID tenantId = UUID.randomUUID();
+        when(jwtService.validateAndRevokeRefreshToken(refreshToken))
+                .thenReturn(new JwtService.RefreshTokenValidation(userId, tenantId));
+
+        UserEntity user = UserEntity.builder().id(userId).email("user@example.com").isActive(true).build();
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+
+        UserTenant revoked = UserTenant.builder().tenantId(tenantId).role(RoleName.OWNER).isActive(false).build();
+        when(userTenantRepository.findByUserIdAndTenantId(userId, tenantId)).thenReturn(Optional.of(revoked));
+        when(userTenantRepository.findByUserIdAndIsActiveTrue(userId)).thenReturn(List.of());
+
+        when(userMapper.toResponse(any())).thenReturn(new UserEntityResponse(user.getId(), user.getEmail(), "Name", null, AuthProvider.LOCAL, null, null, null));
+        when(jwtService.generateAccessToken(any(), any(), any(), any())).thenReturn("new-access");
+        when(jwtService.generateRefreshToken(user)).thenReturn("new-refresh");
+
+        AuthResponse response = authService.refreshToken(request);
+
+        verify(jwtService).generateAccessToken(user, null, "VIEWER", "FREE");
+        assertThat(response.activeTenant()).isNull();
     }
 
     @Test
@@ -292,6 +353,10 @@ public class AuthServiceImplTest {
 
         assertThatThrownBy(() -> authService.login(request, httpRequest))
                 .isInstanceOf(AuthenticationException.class);
+        // TM-09: el fallo SÍ consume el balde — no se resetea
+        verify(rateLimitService, never()).delete(anyString());
+        verify(auditService).recordFailure(eq("LOGIN_FAILED"), isNull(), isNull(), eq("AUTH"), isNull(),
+                argThat(d -> "bad_credentials".equals(d.get("reason"))), eq(httpRequest));
     }
 
     @Test
@@ -346,8 +411,8 @@ public class AuthServiceImplTest {
         when(rateLimitService.isAllowed("login:192.168.1.100:user1@example.com")).thenReturn(true);
         when(rateLimitService.isAllowed("login:192.168.1.100:user2@example.com")).thenReturn(true);
 
-        UserEntity user1 = UserEntity.builder().id(UUID.randomUUID()).email("user1@example.com").isActive(true).emailVerifiedAt(ZonedDateTime.now()).build();
-        UserEntity user2 = UserEntity.builder().id(UUID.randomUUID()).email("user2@example.com").isActive(true).emailVerifiedAt(ZonedDateTime.now()).build();
+        UserEntity user1 = UserEntity.builder().id(UUID.randomUUID()).email("user1@example.com").provider(AuthProvider.LOCAL).isActive(true).emailVerifiedAt(ZonedDateTime.now()).build();
+        UserEntity user2 = UserEntity.builder().id(UUID.randomUUID()).email("user2@example.com").provider(AuthProvider.LOCAL).isActive(true).emailVerifiedAt(ZonedDateTime.now()).build();
         when(userRepository.findByEmail("user1@example.com")).thenReturn(Optional.of(user1));
         when(userRepository.findByEmail("user2@example.com")).thenReturn(Optional.of(user2));
 

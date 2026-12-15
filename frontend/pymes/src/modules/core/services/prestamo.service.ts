@@ -20,7 +20,7 @@ export const prestamoService = {
   getPagos(loanId: string, tenantId: string) {
     return api.get<PagoPrestamo[]>(`/core/prestamos/${loanId}/pagos`, { params: { tenantId } })
   },
-  createPago(loanId: string, data: PagoPrestamoRequest, tenantId: string) {
-    return api.post<PagoPrestamo>(`/core/prestamos/${loanId}/pagos`, data, { params: { tenantId } })
+  createPago(loanId: string, data: PagoPrestamoRequest) {
+    return api.post<PagoPrestamo>(`/core/prestamos/${loanId}/pagos`, data)
   },
 }

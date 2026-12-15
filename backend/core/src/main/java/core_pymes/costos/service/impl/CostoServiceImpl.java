@@ -62,7 +62,7 @@ public class CostoServiceImpl implements CostoService {
 
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = "costos", key = "'collaborador:' + #id")
+    @Cacheable(cacheNames = "costos", key = "'collaborador:' + #tenantId + ':' + #id")
     public CollaboradorResponse findCollaborador(UUID id, UUID tenantId) {
         return toResponse(getCollaborador(id, tenantId));
     }
@@ -70,9 +70,9 @@ public class CostoServiceImpl implements CostoService {
     @Override
     @Transactional
     @CacheEvict(cacheNames = "costos", allEntries = true)
-    public CollaboradorResponse crearCollaborador(CollaboradorRequest request) {
+    public CollaboradorResponse crearCollaborador(UUID tenantId, CollaboradorRequest request) {
         var colaborador = collaboradorRepository.save(Collaborador.builder()
-                .tenantId(request.tenantId())
+                .tenantId(tenantId)
                 .nombre(request.nombre())
                 .tipoPago(TipoPago.valueOf(request.tipoPago()))
                 .monto(request.monto())
@@ -114,7 +114,7 @@ public class CostoServiceImpl implements CostoService {
 
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = "costos", key = "'gasto-fijo:' + #id")
+    @Cacheable(cacheNames = "costos", key = "'gasto-fijo:' + #tenantId + ':' + #id")
     public GastoFijoResponse findGastoFijo(UUID id, UUID tenantId) {
         return toResponse(getGastoFijo(id, tenantId));
     }
@@ -122,10 +122,10 @@ public class CostoServiceImpl implements CostoService {
     @Override
     @Transactional
     @CacheEvict(cacheNames = "costos", allEntries = true)
-    public GastoFijoResponse crearGastoFijo(GastoFijoRequest request) {
-        var proveedor = getProveedor(request.proveedorId(), request.tenantId());
+    public GastoFijoResponse crearGastoFijo(UUID tenantId, GastoFijoRequest request) {
+        var proveedor = getProveedor(request.proveedorId(), tenantId);
         var gastoFijo = gastoFijoRepository.save(GastoFijoRecurrente.builder()
-                .tenantId(request.tenantId())
+                .tenantId(tenantId)
                 .categoria(CategoriaGasto.valueOf(request.categoria()))
                 .monto(request.monto())
                 .descripcion(request.descripcion())

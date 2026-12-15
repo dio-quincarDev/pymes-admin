@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.UUID;
 
 public record FacturaRequest(
-        @NotNull UUID tenantId,
         UUID proveedorId,
         UUID colaboradorId,
         @NotNull LocalDate fecha,

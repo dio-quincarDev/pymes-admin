@@ -34,7 +34,7 @@ class CostoDiarioIntegrationTest extends AbstractIntegrationTest {
     void sinGastosFijos_costoCero() throws Exception {
         var tenantId = UUID.randomUUID();
 
-        mockMvc.perform(get("/api/v1/core/costos/diario").param("tenantId", tenantId.toString()))
+        mockMvc.perform(get("/api/v1/core/costos/diario").header("X-Tenant-Id", tenantId.toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.costoFijoMensual").value(0.0))
                 .andExpect(jsonPath("$.costoOperativoDiario").value(0.0));
@@ -46,7 +46,7 @@ class CostoDiarioIntegrationTest extends AbstractIntegrationTest {
         var tenantId = UUID.randomUUID();
         createGastoFijo(tenantId, "LUZ", "47.95", "Luz del local");
 
-        mockMvc.perform(get("/api/v1/core/costos/diario").param("tenantId", tenantId.toString()))
+        mockMvc.perform(get("/api/v1/core/costos/diario").header("X-Tenant-Id", tenantId.toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.costoFijoMensual").value(47.95))
                 .andExpect(jsonPath("$.diasLaborales").value(26))
@@ -59,7 +59,7 @@ class CostoDiarioIntegrationTest extends AbstractIntegrationTest {
         var tenantId = UUID.randomUUID();
         var gastoFijoId = createGastoFijo(tenantId, "LUZ", "47.95", "Luz del local");
 
-        mockMvc.perform(get("/api/v1/core/costos/diario").param("tenantId", tenantId.toString()))
+        mockMvc.perform(get("/api/v1/core/costos/diario").header("X-Tenant-Id", tenantId.toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.costoFijoMensual").value(47.95));
 
@@ -72,13 +72,13 @@ class CostoDiarioIntegrationTest extends AbstractIntegrationTest {
                 "metodoPago", "TRANSFERENCIA");
 
         mockMvc.perform(put("/api/v1/core/costos/gastos-fijos/{id}", gastoFijoId)
-                        .param("tenantId", tenantId.toString())
+                        .header("X-Tenant-Id", tenantId.toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(nuevoMonto)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.monto").value(55.0));
 
-        mockMvc.perform(get("/api/v1/core/costos/diario").param("tenantId", tenantId.toString()))
+        mockMvc.perform(get("/api/v1/core/costos/diario").header("X-Tenant-Id", tenantId.toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.costoFijoMensual").value(55.0))
                 .andExpect(jsonPath("$.costoOperativoDiario").value(2.12));
@@ -91,7 +91,7 @@ class CostoDiarioIntegrationTest extends AbstractIntegrationTest {
         createGastoFijo(tenantId, "LUZ", "47.95", "Luz del local");
         createGastoFijo(tenantId, "INTERNET", "30.00", "Internet");
 
-        mockMvc.perform(get("/api/v1/core/costos/diario").param("tenantId", tenantId.toString()))
+        mockMvc.perform(get("/api/v1/core/costos/diario").header("X-Tenant-Id", tenantId.toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.costoFijoMensual").value(77.95));
     }
@@ -104,11 +104,11 @@ class CostoDiarioIntegrationTest extends AbstractIntegrationTest {
         createGastoFijo(tenantA, "LUZ", "47.95", "Luz A");
         createGastoFijo(tenantB, "LUZ", "99.00", "Luz B");
 
-        mockMvc.perform(get("/api/v1/core/costos/diario").param("tenantId", tenantA.toString()))
+        mockMvc.perform(get("/api/v1/core/costos/diario").header("X-Tenant-Id", tenantA.toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.costoFijoMensual").value(47.95));
 
-        mockMvc.perform(get("/api/v1/core/costos/diario").param("tenantId", tenantB.toString()))
+        mockMvc.perform(get("/api/v1/core/costos/diario").header("X-Tenant-Id", tenantB.toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.costoFijoMensual").value(99.0));
     }
@@ -122,7 +122,7 @@ class CostoDiarioIntegrationTest extends AbstractIntegrationTest {
                 "diaEjecucion", 5,
                 "metodoPago", "TRANSFERENCIA");
 
-        var res = mockMvc.perform(post("/api/v1/core/costos/gastos-fijos")
+        var res = mockMvc.perform(post("/api/v1/core/costos/gastos-fijos").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(body)))
                 .andExpect(status().isOk())

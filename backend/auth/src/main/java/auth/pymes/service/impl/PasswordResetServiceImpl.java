@@ -5,11 +5,13 @@ import auth.pymes.common.models.entities.UserEntity;
 import auth.pymes.repositories.RefreshTokenRepository;
 import auth.pymes.repositories.UserEntityRepository;
 import auth.pymes.service.PasswordResetService;
+import auth.pymes.service.AuditService;
 import auth.pymes.service.EmailService;
 import auth.pymes.utils.exception.CodigoError;
 import auth.pymes.utils.exception.auth.AuthenticationException;
 import auth.pymes.utils.exception.auth.PasswordResetTokenInvalidException;
 import auth.pymes.utils.exception.custom.InvalidInputException;
+import auth.pymes.utils.tools.ClientIpResolver;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -39,6 +41,7 @@ public class PasswordResetServiceImpl implements PasswordResetService {
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
     private final RateLimitService rateLimitService;
+    private final AuditService auditService;
 
     @Value("${app.frontend.url}")
     private String frontendUrl;
@@ -47,9 +50,9 @@ public class PasswordResetServiceImpl implements PasswordResetService {
     @Transactional
     public boolean generateResetToken(String email, HttpServletRequest httpRequest) {
         // Rate limit: prevent password reset spam (by IP)
-        String rateLimitKey = "forgot:" + httpRequest.getRemoteAddr();
+        String rateLimitKey = "forgot:" + ClientIpResolver.resolve(httpRequest);
         if (!rateLimitService.isAllowed(rateLimitKey)) {
-            log.warn("Rate limit excedido para solicitud de reset de contraseña desde IP: {}", httpRequest.getRemoteAddr());
+            log.warn("Rate limit excedido para solicitud de reset de contraseña desde IP: {}", ClientIpResolver.resolve(httpRequest));
             return false;
         }
 
@@ -86,7 +89,7 @@ public class PasswordResetServiceImpl implements PasswordResetService {
 
     @Override
     @Transactional
-    public void resetPassword(String token, String newPassword) {
+    public void resetPassword(String token, String newPassword, HttpServletRequest httpRequest) {
         // Validar tamaño del token para evitar claves Redis gigantes / DoS
         if (token == null || token.isBlank() || token.length() > 128) {
             throw new PasswordResetTokenInvalidException();
@@ -113,6 +116,8 @@ public class PasswordResetServiceImpl implements PasswordResetService {
         }
 
         redisTemplate.delete(key);
+        auditService.record("PASSWORD_RESET", null, user.getId(), "AUTH", null,
+                Map.of("provider", "LOCAL"), httpRequest);
         log.info("Contraseña actualizada exitosamente para usuario: {}", email);
     }
 

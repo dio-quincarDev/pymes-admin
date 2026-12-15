@@ -79,7 +79,7 @@ async function confirm() {
   if (!selected.value || !tenantId) return
   saving.value = true
   try {
-    await setupService.completeOnboarding(tenantId, selected.value)
+    await setupService.completeOnboarding(selected.value)
     // ponytail: refresh tenant hydration so MainLayout hybrid auto-start sees hasTenant=true
     try { await authStore.fetchCurrentUser(); } catch { /* ignore */ }
     // ponytail: el guard del router no re-pregunta tras completar

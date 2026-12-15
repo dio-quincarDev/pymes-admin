@@ -21,37 +21,37 @@ public interface PrestamoApi {
 
     @Operation(summary = "List all loans for a tenant")
     @GetMapping
-    ResponseEntity<List<PrestamoResponse>> findAll(@RequestParam UUID tenantId);
+    ResponseEntity<List<PrestamoResponse>> findAll(@RequestHeader("X-Tenant-Id") UUID tenantId);
 
     @Operation(summary = "Get loan by ID")
     @GetMapping("/{id}")
-    ResponseEntity<PrestamoResponse> findById(@PathVariable UUID id, @RequestParam UUID tenantId);
+    ResponseEntity<PrestamoResponse> findById(@PathVariable UUID id, @RequestHeader("X-Tenant-Id") UUID tenantId);
 
     @Operation(summary = "Create a loan")
     @PostMapping
     @PreAuthorize("hasRole('OWNER')")
-    ResponseEntity<PrestamoResponse> create(@Valid @RequestBody PrestamoRequest request);
+    ResponseEntity<PrestamoResponse> create(@RequestHeader("X-Tenant-Id") UUID tenantId, @Valid @RequestBody PrestamoRequest request);
 
     @Operation(summary = "Update a loan")
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('OWNER')")
-    ResponseEntity<PrestamoResponse> update(@PathVariable UUID id, @RequestParam UUID tenantId,
+    ResponseEntity<PrestamoResponse> update(@PathVariable UUID id, @RequestHeader("X-Tenant-Id") UUID tenantId,
                                              @Valid @RequestBody PrestamoRequest request);
 
     @Operation(summary = "Delete a loan")
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('OWNER')")
-    ResponseEntity<Void> delete(@PathVariable UUID id, @RequestParam UUID tenantId);
+    ResponseEntity<Void> delete(@PathVariable UUID id, @RequestHeader("X-Tenant-Id") UUID tenantId);
 
     @Operation(summary = "Register a loan payment")
     @PostMapping("/{id}/pagos")
     @PreAuthorize("hasRole('OWNER')")
     ResponseEntity<PagoPrestamoResponse> registrarPago(@PathVariable UUID id,
-                                                       @RequestParam UUID tenantId,
+                                                       @RequestHeader("X-Tenant-Id") UUID tenantId,
                                                        @Valid @RequestBody PagoPrestamoRequest request);
 
     @Operation(summary = "List payments for a loan")
     @GetMapping("/{id}/pagos")
     ResponseEntity<List<PagoPrestamoResponse>> findPagos(@PathVariable UUID id,
-                                                          @RequestParam UUID tenantId);
+                                                          @RequestHeader("X-Tenant-Id") UUID tenantId);
 }

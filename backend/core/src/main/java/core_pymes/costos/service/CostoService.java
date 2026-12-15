@@ -11,7 +11,7 @@ public interface CostoService {
 
     CollaboradorResponse findCollaborador(UUID id, UUID tenantId);
 
-    CollaboradorResponse crearCollaborador(CollaboradorRequest request);
+    CollaboradorResponse crearCollaborador(UUID tenantId, CollaboradorRequest request);
 
     CollaboradorResponse actualizarCollaborador(UUID id, UUID tenantId, CollaboradorRequest request);
 
@@ -21,7 +21,7 @@ public interface CostoService {
 
     GastoFijoResponse findGastoFijo(UUID id, UUID tenantId);
 
-    GastoFijoResponse crearGastoFijo(GastoFijoRequest request);
+    GastoFijoResponse crearGastoFijo(UUID tenantId, GastoFijoRequest request);
 
     GastoFijoResponse actualizarGastoFijo(UUID id, UUID tenantId, GastoFijoRequest request);
 

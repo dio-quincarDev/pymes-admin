@@ -18,7 +18,7 @@ public interface ProductoService {
 
     ProductoResponse findById(UUID id, UUID tenantId);
 
-    ProductoResponse create(ProductoRequest request);
+    ProductoResponse create(UUID tenantId, ProductoRequest request);
 
     ProductoResponse update(UUID id, UUID tenantId, ProductoRequest request);
 

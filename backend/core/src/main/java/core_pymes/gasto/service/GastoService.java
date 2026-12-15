@@ -12,7 +12,7 @@ public interface GastoService {
 
     GastoResponse findById(UUID id, UUID tenantId);
 
-    GastoResponse create(GastoRequest request);
+    GastoResponse create(UUID tenantId, GastoRequest request);
 
     GastoResponse update(UUID id, UUID tenantId, GastoRequest request);
 

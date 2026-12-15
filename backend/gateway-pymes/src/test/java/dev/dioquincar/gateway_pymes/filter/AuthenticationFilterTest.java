@@ -21,6 +21,7 @@ import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -131,19 +132,25 @@ class AuthenticationFilterTest {
     @Test
     void validTokenWithPartialClaimsOnlyInjectsPresentHeaders() {
         secured();
-        when(request.getHeaders()).thenReturn(headers("Bearer t"));
+        var incoming = headers("Bearer t");
+        when(request.getHeaders()).thenReturn(incoming);
         when(jwtUtils.getClaims("t")).thenReturn(claims);
         when(redisTemplate.hasKey("auth:token_blacklist:t")).thenReturn(Mono.just(false));
         when(claims.get("role")).thenReturn("OWNER");
         when(claims.get("role", String.class)).thenReturn("OWNER");
         when(claims.get("userId", String.class)).thenReturn("u1");
-        // subject, tenantId, plan explicitly return null
+        // subject, tenantId, plan explícitamente null
         when(claims.getSubject()).thenReturn(null);
         when(claims.get("tenantId", String.class)).thenReturn(null);
         when(claims.get("plan", String.class)).thenReturn(null);
 
         var requestBuilder = mock(ServerHttpRequest.Builder.class, RETURNS_SELF);
         when(request.mutate()).thenReturn(requestBuilder);
+        when(requestBuilder.headers(any())).thenAnswer(inv -> {
+            java.util.function.Consumer<HttpHeaders> mutation = inv.getArgument(0);
+            mutation.accept(incoming);
+            return requestBuilder;
+        });
         var mutatedRequest = mock(ServerHttpRequest.class);
         when(requestBuilder.build()).thenReturn(mutatedRequest);
 
@@ -155,14 +162,54 @@ class AuthenticationFilterTest {
         gatewayFilter.filter(exchange, chain).block();
 
         verify(chain).filter(mutatedExchange);
-        verify(requestBuilder, atLeastOnce()).headers(any());
-        verify(requestBuilder, never()).header(eq("X-User-Email"), any());
+        assertEquals("u1", incoming.getFirst("X-User-Id"));
+        assertEquals("OWNER", incoming.getFirst("X-User-Role"));
+        assertNull(incoming.getFirst("X-User-Email"));
+        assertNull(incoming.getFirst("X-Tenant-Id"));
+        assertNull(incoming.getFirst("X-User-Plan"));
+    }
+
+    @Test
+    void tokenWithoutTenantStripsClientSuppliedTenantHeader() {
+        secured();
+        var incoming = headers("Bearer t");
+        incoming.set("X-Tenant-Id", "tenant-b"); // header spoofeado por el cliente
+        when(request.getHeaders()).thenReturn(incoming);
+        when(jwtUtils.getClaims("t")).thenReturn(claims);
+        when(redisTemplate.hasKey("auth:token_blacklist:t")).thenReturn(Mono.just(false));
+        when(claims.get("role")).thenReturn("VIEWER");
+        when(claims.get("role", String.class)).thenReturn("VIEWER");
+        when(claims.get("userId", String.class)).thenReturn("u1");
+        when(claims.getSubject()).thenReturn(null);
+        when(claims.get("tenantId", String.class)).thenReturn(null);
+        when(claims.get("plan", String.class)).thenReturn(null);
+
+        var requestBuilder = mock(ServerHttpRequest.Builder.class, RETURNS_SELF);
+        when(request.mutate()).thenReturn(requestBuilder);
+        when(requestBuilder.headers(any())).thenAnswer(inv -> {
+            java.util.function.Consumer<HttpHeaders> mutation = inv.getArgument(0);
+            mutation.accept(incoming);
+            return requestBuilder;
+        });
+        var mutatedRequest = mock(ServerHttpRequest.class);
+        when(requestBuilder.build()).thenReturn(mutatedRequest);
+
+        var exchangeBuilder = mock(ServerWebExchange.Builder.class, RETURNS_SELF);
+        when(exchange.mutate()).thenReturn(exchangeBuilder);
+        var mutatedExchange = mock(ServerWebExchange.class);
+        when(exchangeBuilder.build()).thenReturn(mutatedExchange);
+
+        gatewayFilter.filter(exchange, chain).block();
+
+        verify(chain).filter(mutatedExchange);
+        assertNull(incoming.getFirst("X-Tenant-Id"));
     }
 
     @Test
     void validTokenInjectsAllClaimHeaders() {
         secured();
-        when(request.getHeaders()).thenReturn(headers("Bearer t"));
+        var incoming = headers("Bearer t");
+        when(request.getHeaders()).thenReturn(incoming);
         when(jwtUtils.getClaims("t")).thenReturn(claims);
         when(redisTemplate.hasKey("auth:token_blacklist:t")).thenReturn(Mono.just(false));
         when(claims.get("role")).thenReturn("ADMIN");
@@ -174,6 +221,11 @@ class AuthenticationFilterTest {
 
         var requestBuilder = mock(ServerHttpRequest.Builder.class, RETURNS_SELF);
         when(request.mutate()).thenReturn(requestBuilder);
+        when(requestBuilder.headers(any())).thenAnswer(inv -> {
+            java.util.function.Consumer<HttpHeaders> mutation = inv.getArgument(0);
+            mutation.accept(incoming);
+            return requestBuilder;
+        });
         var mutatedRequest = mock(ServerHttpRequest.class);
         when(requestBuilder.build()).thenReturn(mutatedRequest);
 
@@ -185,7 +237,11 @@ class AuthenticationFilterTest {
         gatewayFilter.filter(exchange, chain).block();
 
         verify(chain).filter(mutatedExchange);
-        verify(requestBuilder, atLeastOnce()).headers(any());
+        assertEquals("u1", incoming.getFirst("X-User-Id"));
+        assertEquals("admin@test.com", incoming.getFirst("X-User-Email"));
+        assertEquals("t1", incoming.getFirst("X-Tenant-Id"));
+        assertEquals("ADMIN", incoming.getFirst("X-User-Role"));
+        assertEquals("PRO", incoming.getFirst("X-User-Plan"));
     }
 
     @Test

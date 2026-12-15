@@ -61,7 +61,7 @@ public class FacturaServiceImpl implements FacturaService {
 
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = "proveedores", key = "#id")
+    @Cacheable(cacheNames = "proveedores", key = "#tenantId + ':' + #id")
     public ProveedorResponse findProveedor(UUID id, UUID tenantId) {
         return mapper.toProveedorResponse(getProveedor(id, tenantId));
     }
@@ -69,9 +69,9 @@ public class FacturaServiceImpl implements FacturaService {
     @Override
     @Transactional
     @CacheEvict(cacheNames = "proveedores", allEntries = true)
-    public ProveedorResponse createProveedor(ProveedorRequest request) {
+    public ProveedorResponse createProveedor(UUID tenantId, ProveedorRequest request) {
         var proveedor = Proveedor.builder()
-                .tenantId(request.tenantId())
+                .tenantId(tenantId)
                 .name(request.name())
                 .contactName(request.contactName())
                 .contactPhone(request.contactPhone())
@@ -115,7 +115,7 @@ public class FacturaServiceImpl implements FacturaService {
 
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = "facturas", key = "#id")
+    @Cacheable(cacheNames = "facturas", key = "#tenantId + ':' + #id")
     public FacturaResponse findFactura(UUID id, UUID tenantId) {
         var factura = getFactura(id, tenantId);
         return mapper.toResponse(factura, mapper.toItemResponseList(factura.getItems()));
@@ -127,17 +127,17 @@ public class FacturaServiceImpl implements FacturaService {
         @CacheEvict(cacheNames = "facturas", allEntries = true),
         @CacheEvict(cacheNames = "productos", allEntries = true)
     })
-    public FacturaResponse createFactura(FacturaRequest request) {
+    public FacturaResponse createFactura(UUID tenantId, FacturaRequest request) {
         Proveedor proveedor = null;
         if (request.proveedorId() != null) {
             proveedor = proveedorRepository.findById(request.proveedorId())
                     .orElseThrow(() -> new ResourceNotFoundException("Proveedor not found: " + request.proveedorId()));
         }
 
-        var invoiceNumber = generateInvoiceNumber(request.tenantId(), request.fecha().getYear());
+        var invoiceNumber = generateInvoiceNumber(tenantId, request.fecha().getYear());
 
         var factura = Factura.builder()
-                .tenantId(request.tenantId())
+                .tenantId(tenantId)
                 .providerId(request.proveedorId())
                 .proveedor(proveedor)
                 .invoiceNumber(invoiceNumber)
@@ -156,7 +156,7 @@ public class FacturaServiceImpl implements FacturaService {
             if (request.colaboradorId() != null) {
                 colaborador = collaboradorRepository.findById(request.colaboradorId())
                         .orElseThrow(() -> new ResourceNotFoundException("Colaborador not found: " + request.colaboradorId()));
-                if (!colaborador.getTenantId().equals(request.tenantId())) {
+                if (!colaborador.getTenantId().equals(tenantId)) {
                     throw new ResourceNotFoundException("Colaborador not found: " + request.colaboradorId());
                 }
             }
@@ -165,7 +165,11 @@ public class FacturaServiceImpl implements FacturaService {
             factura.setSubtotalExento(BigDecimal.ZERO);
             factura.setSubtotalGravado(BigDecimal.ZERO);
             factura.setItbmsTotal(BigDecimal.ZERO);
-            factura.setTotal(nz(request.total()).subtract(factura.getGlobalDiscount()));
+            // DS-011: gasto sin items exige monto propio; el descuento global se valida en netTotal
+            if (request.total() == null || request.total().signum() <= 0) {
+                throw new InvalidInputException("Un gasto operativo sin items requiere total mayor que cero");
+            }
+            factura.setTotal(netTotal(request.total(), request.descuentoGlobal(), true));
             factura = facturaRepository.save(factura);
             eventPublisher.publishEvent(new FacturaCreadaEvent(factura));
             return mapper.toResponse(factura, mapper.toItemResponseList(factura.getItems()));
@@ -201,7 +205,7 @@ public class FacturaServiceImpl implements FacturaService {
         BigDecimal exento = BigDecimal.ZERO;
         BigDecimal gravado = BigDecimal.ZERO;
         for (var itemReq : request.items()) {
-            var calc = buildItem(itemReq, productNameMap, presentacionMap, factura, request.tenantId(), request.fecha());
+            var calc = buildItem(itemReq, productNameMap, presentacionMap, factura, tenantId, request.fecha());
             subtotalNet = subtotalNet.add(calc.subtotal());
             itbmsTotal = itbmsTotal.add(calc.itbmsMonto());
             if (calc.itbmsTasa() == 0) exento = exento.add(calc.subtotal());
@@ -210,7 +214,7 @@ public class FacturaServiceImpl implements FacturaService {
         factura.setSubtotalExento(exento);
         factura.setSubtotalGravado(gravado);
         factura.setItbmsTotal(itbmsTotal);
-        factura.setTotal(subtotalNet.add(itbmsTotal).subtract(factura.getGlobalDiscount()));
+        factura.setTotal(netTotal(subtotalNet.add(itbmsTotal), factura.getGlobalDiscount(), false));
         factura = facturaRepository.save(factura);
 
         eventPublisher.publishEvent(new FacturaCreadaEvent(factura));
@@ -254,7 +258,11 @@ public class FacturaServiceImpl implements FacturaService {
             factura.setSubtotalExento(BigDecimal.ZERO);
             factura.setSubtotalGravado(BigDecimal.ZERO);
             factura.setItbmsTotal(BigDecimal.ZERO);
-            factura.setTotal(nz(request.total()).subtract(factura.getGlobalDiscount()));
+            // DS-011: gasto sin items exige monto propio; el descuento global se valida en netTotal
+            if (request.total() == null || request.total().signum() <= 0) {
+                throw new InvalidInputException("Un gasto operativo sin items requiere total mayor que cero");
+            }
+            factura.setTotal(netTotal(request.total(), request.descuentoGlobal(), true));
             factura = facturaRepository.save(factura);
             return mapper.toResponse(factura, mapper.toItemResponseList(factura.getItems()));
         }
@@ -310,7 +318,7 @@ public class FacturaServiceImpl implements FacturaService {
         factura.setSubtotalExento(exento);
         factura.setSubtotalGravado(gravado);
         factura.setItbmsTotal(itbmsTotal);
-        factura.setTotal(subtotalNet.add(itbmsTotal).subtract(factura.getGlobalDiscount()));
+        factura.setTotal(netTotal(subtotalNet.add(itbmsTotal), factura.getGlobalDiscount(), false));
 
         factura = facturaRepository.save(factura);
         log.debug("Factura updated: {} for tenant {}", factura.getId(), factura.getTenantId());
@@ -433,6 +441,10 @@ public class FacturaServiceImpl implements FacturaService {
         if (factura.getStatus() != EstadoFactura.REGISTRADA) {
             throw new InvalidInputException("Factura already " + factura.getStatus());
         }
+        // DS-011: backstop para facturas legacy negativas — la DB no impone CHECKs de importe
+        if (factura.getTotal().signum() < 0) {
+            throw new InvalidInputException("Factura con total negativo no puede marcarse PAGADA");
+        }
         factura.setStatus(EstadoFactura.PAGADA);
         factura = facturaRepository.save(factura);
         eventPublisher.publishEvent(new FacturaPagadaEvent(factura));
@@ -472,8 +484,18 @@ public class FacturaServiceImpl implements FacturaService {
                 && (request.items() == null || request.items().isEmpty());
     }
 
-    private BigDecimal nz(BigDecimal value) {
-        return value != null ? value : BigDecimal.ZERO;
+    // DS-011: descuento global dentro de [0, base] y total final >= 0;
+    // el gasto sin items exige ademas un neto > 0
+    private BigDecimal netTotal(BigDecimal base, BigDecimal descuentoGlobal, boolean gastoSinItems) {
+        BigDecimal d = descuentoGlobal != null ? descuentoGlobal : BigDecimal.ZERO;
+        if (d.signum() < 0 || d.compareTo(base) > 0) {
+            throw new InvalidInputException("El descuento global debe estar entre 0 y el importe de la factura");
+        }
+        BigDecimal neto = base.subtract(d);
+        if (gastoSinItems && neto.signum() <= 0) {
+            throw new InvalidInputException("El total del gasto menos el descuento global debe ser mayor que cero");
+        }
+        return neto;
     }
 
     private Proveedor getProveedor(UUID id, UUID tenantId) {

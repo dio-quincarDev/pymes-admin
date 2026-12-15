@@ -112,13 +112,14 @@ Backend y frontend de los 5 modulos core estan completos + modernización PWA ap
 
 ---
 
-## Pendiente conocido (2026-09-18)
+## Pendiente conocido (verificado 2026-12-08)
 
-- ConfiguracionPage: CRUD edición (pendiente backend PUT `/setup/{tenantId}`) + Picker 40+ categorías
-- Fase 7 Amortización francesa (8 tasks Alta, ver TO_DO.md)
-- Tests frontend 29 vitest + E2E `377/92` stale → `536 (207/263/37+29)` actualizado
+- Edición de configuración del tenant: **Planned** (backend solo `GET` + `POST /onboarding`); la ruta `ConfiguracionPage` se eliminó en la Fase 4c
+- Picker de 40+ categorías (`CategoryPicker.vue`): **Planned**
+- Fase 7 Amortización francesa: **Planned** (ver `docs/TO_DO.md`)
+- Los conteos de tests no se documentan aquí: consultar los reportes de CI
 - Offline PWA: 1/2 hecho (refresh no logout + banner lastSync), pendiente cola + borrador (defer hasta feedback real)
-- Legales BETA hecho (`dio-quincar@outlook.com` temporal), SEO og:image pendiente
+- Legales BETA hechas (`dio-quincar@outlook.com` temporal); **SEO `og:image` implementado** (2026-10-26, `index.html`)
 - **Monetización score 12m — red de financieras aliadas** (post-MVP, 12m comportamiento): individual identificado solo con consentimiento expreso separado “compartir mi score 68/100 con cualquier financiera aliada para evaluación crediticia”, a los 12 meses, revocable en Configuración, log consentId. Sin “sí” no se vende. Agregado anónimo: sin nombre/email/RUC, ≥10 PYMEs por celda → no es dato personal (Ley 81), vendible desde mes 1. Base legal Panamá: Ley 81 + Decreto 285, ANTAI. Para implementar: V7 `analytics_consent/share_log` + 3 endpoints + rewrite `PrivacidadPage.vue:32` + contrato red. Scope mínimo: `score 0-100 + drivers` (no facturas crudas).
 
 ### Completado (2026-07-14)

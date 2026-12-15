@@ -177,7 +177,7 @@ export const useAuthStore = defineStore('auth', {
       if (this.onboardingCompleted !== null) return;
       try {
         // ponytail: 401 here means expired session — let the api interceptor handle it
-        const { data } = await setupService.get(tid);
+        const { data } = await setupService.get();
         this.onboardingCompleted = data.onboardingCompleted === true;
       } catch { /* ponytail: fail-open — nunca bloquear por un error tecnico */ }
     },

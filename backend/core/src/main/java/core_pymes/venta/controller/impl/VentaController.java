@@ -28,8 +28,8 @@ public class VentaController implements VentaApi {
     }
 
     @Override
-    public ResponseEntity<VentaResponse> create(VentaRequest request) {
-        return ResponseEntity.ok(ventaService.create(request));
+    public ResponseEntity<VentaResponse> create(UUID tenantId, VentaRequest request) {
+        return ResponseEntity.ok(ventaService.create(tenantId, request));
     }
 
     @Override

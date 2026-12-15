@@ -11,46 +11,53 @@ spring:
     redis:
       host: ${REDIS_HOST}
       port: ${REDIS_PORT:6379}
+      # TM-08: default 60s colgaba cada request ~2 min con Redis caído
+      timeout: 3s
+      connect-timeout: 2s
 
   cloud:
     gateway:
-      routes:
-        # Core Service Route — requiere autenticación
-        - id: core-service-api
-          uri: http://${CORE_SERVICE_HOST:localhost}:${CORE_SERVICE_PORT:8082}
-          predicates:
-            - Path=/api/v1/core/**
-          filters:
-            - PreserveHostHeader
-            - AuthenticationFilter
+      # Spring Cloud 2025: las props de gateway viven bajo server.webflux
+      # (el namespace corto spring.cloud.gateway.* quedó deprecado con mapeo temporal)
+      server:
+        webflux:
+          routes:
+            # Core Service Route — requiere autenticación
+            - id: core-service-api
+              uri: http://${CORE_SERVICE_HOST:localhost}:${CORE_SERVICE_PORT:8082}
+              predicates:
+                - Path=/api/v1/core/**
+              filters:
+                - PreserveHostHeader
+                - AuthenticationFilter
 
-        # Auth Service Route (API v1) — requiere autenticación
-        - id: auth-service-api
-          uri: http://${AUTH_SERVICE_HOST}:${AUTH_SERVICE_PORT:8081}
-          predicates:
-            - Path=/api/v1/**
-          filters:
-            - PreserveHostHeader
-            - AuthenticationFilter
+            # Auth Service Route (API v1) — requiere autenticación
+            - id: auth-service-api
+              uri: http://${AUTH_SERVICE_HOST}:${AUTH_SERVICE_PORT:8081}
+              predicates:
+                - Path=/api/v1/**
+              filters:
+                - PreserveHostHeader
+                - AuthenticationFilter
 
-        # Auth Service Route (OAuth2 & Login) — rutas públicas de entrada
-        - id: auth-service-oauth2
-          uri: http://${AUTH_SERVICE_HOST}:${AUTH_SERVICE_PORT:8081}
-          predicates:
-            - Path=/oauth2/**, /login/oauth2/**, /login/**, /v3/api-docs/auth
-          filters:
-            - PreserveHostHeader
-            # Sin AuthenticationFilter — son rutas públicas de entrada/login
-      globalcors:
-        cors-configurations:
-          '[/**]':
-            allowed-origins: "${CORS_ALLOWED_ORIGINS}"
-            allowed-methods: "GET,POST,PUT,PATCH,DELETE,OPTIONS"
-            allowed-headers: "*"
-            allow-credentials: true
-      default-filters:
-        # CORS deduplication — gateway globalcors + auth service ambos agregan ACAO
-        - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_FIRST
+            # Auth Service Route (OAuth2 & Login) — rutas públicas de entrada
+            - id: auth-service-oauth2
+              uri: http://${AUTH_SERVICE_HOST}:${AUTH_SERVICE_PORT:8081}
+              predicates:
+                - Path=/oauth2/**, /login/oauth2/**, /login/**, /v3/api-docs/auth
+              filters:
+                - PreserveHostHeader
+                # Sin AuthenticationFilter — son rutas públicas de entrada/login
+          globalcors:
+            cors-configurations:
+              '[/**]':
+                allowed-origins: "${CORS_ALLOWED_ORIGINS}"
+                allowed-methods: "GET,POST,PUT,PATCH,DELETE,OPTIONS"
+                allowed-headers: "*"
+                allow-credentials: true
+          default-filters:
+            # CORS deduplication — gateway globalcors + auth service ambos agregan ACAO
+            - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_FIRST
 
 jwt:
   secret: ${jwt.secret}
@@ -75,10 +82,12 @@ management:
     web:
       exposure:
         include: health,info,prometheus
-    enabled-by-default: true
+    # Boot 3.5: enabled-by-default -> access (READ_ONLY = visible solo por red interna)
+    access:
+      default: READ_ONLY
   endpoint:
     prometheus:
-      enabled: true
+      access: READ_ONLY
     health:
       show-details: when_authorized
   metrics:

@@ -5,9 +5,11 @@ import auth.pymes.common.models.entities.UserEntity;
 import auth.pymes.common.models.entities.UserTenant;
 import auth.pymes.common.models.enums.RoleName;
 import auth.pymes.common.models.mappers.UserMapper;
+import auth.pymes.repositories.RefreshTokenRepository;
 import auth.pymes.repositories.TenantRepository;
 import auth.pymes.repositories.UserEntityRepository;
 import auth.pymes.repositories.UserTenantRepository;
+import auth.pymes.service.AuditService;
 import auth.pymes.service.MemberService;
 import auth.pymes.utils.exception.auth.AuthorizationException;
 import auth.pymes.utils.exception.custom.InvalidInputException;
@@ -21,6 +23,7 @@ import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Map;
 import java.util.UUID;
 
 import static auth.pymes.utils.exception.CodigoError.*;
@@ -33,7 +36,9 @@ public class MemberServiceImpl implements MemberService {
     private final UserEntityRepository userRepository;
     private final TenantRepository tenantRepository;
     private final UserTenantRepository userTenantRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
     private final UserMapper userMapper;
+    private final AuditService auditService;
 
     @Override
     public Page<MemberResponse> getTenantUsers(UUID tenantId, Pageable pageable, Object principal) {
@@ -98,7 +103,11 @@ public class MemberServiceImpl implements MemberService {
 
         targetRelation.setRole(newRoleEnum);
         userTenantRepository.save(targetRelation);
+        // Un rol degradado no puede seguir usando el refresh token emitido con el rol anterior.
+        refreshTokenRepository.deleteByUserIdAndTenantId(userId, tenantId);
 
+        auditService.record("ROLE_CHANGE", tenantId, requester.getId(), "MEMBER", userId,
+                Map.of("from", targetRole.name(), "to", newRoleEnum.name()), null);
         log.info("Usuario {} cambió rol de userId={} a {} en tenant {}",
                 requester.getEmail(), userId, newRole, tenantId);
 
@@ -137,7 +146,10 @@ public class MemberServiceImpl implements MemberService {
         }
 
         userTenantRepository.delete(targetRelation);
+        // Expulsado: sin refresh token no puede renovar la sesión del tenant.
+        refreshTokenRepository.deleteByUserIdAndTenantId(userId, tenantId);
 
+        auditService.record("MEMBER_REMOVED", tenantId, requester.getId(), "MEMBER", userId, null, null);
         log.info("Usuario {} desvinculó userId={} del tenant {}", requester.getEmail(), userId, tenantId);
     }
 

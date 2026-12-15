@@ -45,7 +45,7 @@ public class VentaServiceImpl implements VentaService {
 
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = "ventas", key = "#id")
+    @Cacheable(cacheNames = "ventas", key = "#tenantId + ':' + #id")
     public VentaResponse findById(UUID id, UUID tenantId) {
         return toResponse(getVenta(id, tenantId));
     }
@@ -53,10 +53,10 @@ public class VentaServiceImpl implements VentaService {
     @Override
     @Transactional
     @CacheEvict(cacheNames = "ventas", allEntries = true)
-    public VentaResponse create(VentaRequest request) {
+    public VentaResponse create(UUID tenantId, VentaRequest request) {
         BigDecimal grossAmount = resolveGrossAmount(request);
         var venta = VentaDiaria.builder()
-                .tenantId(request.tenantId())
+                .tenantId(tenantId)
                 .saleDate(request.fecha())
                 .grossAmount(grossAmount)
                 .description(request.descripcion())
@@ -83,6 +83,8 @@ public class VentaServiceImpl implements VentaService {
         // editar/borrar no pasa por ningun listener: sin esto el cache de metricas queda con el monto viejo
         recomputeService.markMetricsDirty(tenantId, periodoAnterior);
         recomputeService.markMetricsDirty(tenantId, YearMonth.from(venta.getSaleDate()).toString());
+        recomputeService.markAnalyticsDirty(tenantId, periodoAnterior);
+        recomputeService.markAnalyticsDirty(tenantId, YearMonth.from(venta.getSaleDate()).toString());
         return toResponse(venta);
     }
 
@@ -94,6 +96,7 @@ public class VentaServiceImpl implements VentaService {
         var periodo = YearMonth.from(venta.getSaleDate()).toString();
         repository.delete(venta);
         recomputeService.markMetricsDirty(tenantId, periodo);
+        recomputeService.markAnalyticsDirty(tenantId, periodo);
     }
 
     private BigDecimal resolveGrossAmount(VentaRequest request) {

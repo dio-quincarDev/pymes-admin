@@ -33,7 +33,7 @@ class PrestamoPatrimonioSecurityIntegrationTest extends AbstractIntegrationTest 
     void adminIsForbidden() throws Exception {
         var tenantId = UUID.randomUUID();
 
-        mockMvc.perform(post("/api/v1/core/prestamos")
+        mockMvc.perform(post("/api/v1/core/prestamos").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "tenantId", tenantId.toString(),
@@ -42,7 +42,7 @@ class PrestamoPatrimonioSecurityIntegrationTest extends AbstractIntegrationTest 
                                 "fechaInicio", "2026-01-01"))))
                 .andExpect(status().isForbidden());
 
-        mockMvc.perform(put("/api/v1/core/patrimonio/{tenantId}", tenantId)
+        mockMvc.perform(put("/api/v1/core/patrimonio").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "tenantId", tenantId.toString(),
@@ -56,7 +56,7 @@ class PrestamoPatrimonioSecurityIntegrationTest extends AbstractIntegrationTest 
     void ownerCanCreateLoan() throws Exception {
         var tenantId = UUID.randomUUID();
 
-        mockMvc.perform(post("/api/v1/core/prestamos")
+        mockMvc.perform(post("/api/v1/core/prestamos").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "tenantId", tenantId.toString(),

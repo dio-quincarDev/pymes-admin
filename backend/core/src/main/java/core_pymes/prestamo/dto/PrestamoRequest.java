@@ -6,10 +6,8 @@ import jakarta.validation.constraints.Positive;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.UUID;
 
 public record PrestamoRequest(
-        @NotNull UUID tenantId,
         @NotBlank String nombre,
         String prestamista,
         @NotNull @Positive BigDecimal monto,

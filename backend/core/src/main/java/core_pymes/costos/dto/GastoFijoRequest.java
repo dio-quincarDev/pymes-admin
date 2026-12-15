@@ -9,7 +9,6 @@ import java.math.BigDecimal;
 import java.util.UUID;
 
 public record GastoFijoRequest(
-        @NotNull UUID tenantId,
         @NotNull String categoria,
         @NotNull @Positive BigDecimal monto,
         String descripcion,

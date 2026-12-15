@@ -12,6 +12,7 @@ import auth.pymes.common.models.enums.PlanName;
 import auth.pymes.common.models.enums.RoleName;
 import auth.pymes.common.models.mappers.TenantMapper;
 import auth.pymes.common.models.mappers.UserMapper;
+import auth.pymes.repositories.RefreshTokenRepository;
 import auth.pymes.repositories.TenantRepository;
 import auth.pymes.repositories.UserEntityRepository;
 import auth.pymes.repositories.UserTenantRepository;
@@ -43,6 +44,7 @@ public class TenantServiceImpl implements TenantService {
     private final UserEntityRepository userRepository;
     private final TenantRepository tenantRepository;
     private final UserTenantRepository userTenantRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
     private final JwtService jwtService;
     private final TenantMapper tenantMapper;
     private final UserMapper userMapper;
@@ -102,24 +104,39 @@ public class TenantServiceImpl implements TenantService {
         UserEntity user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResourceNotFoundException(USER_NOT_FOUND_BY_EMAIL, email));
 
+        Tenant tenant = createFreeTenantForOwner(user.getId(), request.name(), request.slug(), request.industry());
+
+        log.info("Usuario {} creó tenant {} ({})", user.getEmail(), tenant.getName(), tenant.getId());
+
+        return tenantMapper.toResponse(tenant);
+    }
+
+    @Override
+    @Transactional
+    public Tenant createFreeTenantForOwner(UUID userId, String name, String slug, String industry) {
+        // DS-030: única puerta de creación FREE — el cupo de OWNER(1) se valida acá, no en cada caller.
+        // Lock sobre el usuario: el flujo OAuth y el local no pueden crear dos FREE en carrera.
+        UserEntity user = userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new ResourceNotFoundException(USER_NOT_FOUND_BY_ID, userId));
+
         long freeTenantsCount = userTenantRepository.countByUserIdAndRole(user.getId(), RoleName.OWNER);
         if (freeTenantsCount >= 1) {
             throw new InvalidInputException(FREE_PLAN_LIMIT_REACHED);
         }
 
-        if (tenantRepository.existsBySlug(request.slug())) {
-            throw new DuplicateResourceException(TENANT_ALREADY_EXISTS, request.slug());
+        if (tenantRepository.existsBySlug(slug)) {
+            throw new DuplicateResourceException(TENANT_ALREADY_EXISTS, slug);
         }
 
+        // FREE = owner + 1 colaborador (regla de producto, EMAIL_INVITATION_STRATEGY.md).
         Tenant tenant = Tenant.builder()
-                .name(request.name())
-                .slug(request.slug())
-                .industry(request.industry())
+                .name(name)
+                .slug(slug)
+                .industry(industry)
                 .plan(PlanName.FREE)
-                .maxUsers(1)
+                .maxUsers(2)
                 .isActive(true)
                 .build();
-
         tenant = tenantRepository.save(tenant);
 
         UserTenant userTenant = UserTenant.builder()
@@ -132,9 +149,7 @@ public class TenantServiceImpl implements TenantService {
 
         userTenantRepository.save(userTenant);
 
-        log.info("Usuario {} creó tenant {} ({})", user.getEmail(), tenant.getName(), tenant.getId());
-
-        return tenantMapper.toResponse(tenant);
+        return tenant;
     }
 
     @Override
@@ -164,6 +179,8 @@ public class TenantServiceImpl implements TenantService {
 
         tenant.setIsActive(false);
         tenantRepository.save(tenant);
+        // Suspender la empresa corta sus sesiones: el access token vive <=15 min, el refresh muere aquí.
+        refreshTokenRepository.deleteByTenantId(tenantId);
 
         log.info("Usuario {} realizo shutdown del tenant {} ({})", user.getEmail(), tenant.getName(), tenantId);
     }

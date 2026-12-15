@@ -92,6 +92,10 @@ Sin bounce/elastic. Exit ≈ 75% de enter. `prefers-reduced-motion` honored.
 
 ## 5. Componentes
 
+> **Estado verificado 2026-12-08:** `BaseButton.vue` fue eliminado en `f31a561` (0 usos en `src/`);
+> los botones usan `q-btn`. Las filas de `BaseButton` que siguen y en "Archivos de implementación"
+> son históricas.
+
 | Componente | Estilo |
 |------------|--------|
 | **BaseButton** | Flat bg (sin gradients), radius `md: 6px`, heights 28/34/40/46px |

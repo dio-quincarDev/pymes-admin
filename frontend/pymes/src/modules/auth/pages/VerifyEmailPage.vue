@@ -117,7 +117,7 @@ const verifyEmail = async (verificationToken: string, userEmail: string) => {
       const tenantId = authStore.user?.tenantId;
       if (tenantId) {
         try {
-          const { data: setup } = await setupService.get(tenantId);
+          const { data: setup } = await setupService.get();
           if (!setup.onboardingCompleted) {
             void router.push('/onboarding');
             return;
@@ -182,7 +182,7 @@ async function goToDashboard() {
   const tenantId = authStore.user?.tenantId;
   if (tenantId) {
     try {
-      const { data: setup } = await setupService.get(tenantId);
+      const { data: setup } = await setupService.get();
       if (!setup.onboardingCompleted) {
         void router.push('/onboarding');
         return;

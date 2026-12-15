@@ -17,12 +17,12 @@ import java.util.UUID;
 public interface PatrimonioApi {
 
     @Operation(summary = "Get or initialize patrimony for a tenant")
-    @GetMapping("/{tenantId}")
-    ResponseEntity<PatrimonioResponse> getOrCreate(@PathVariable UUID tenantId);
+    @GetMapping
+    ResponseEntity<PatrimonioResponse> getOrCreate(@RequestHeader("X-Tenant-Id") UUID tenantId);
 
     @Operation(summary = "Update patrimony for a tenant")
-    @PutMapping("/{tenantId}")
+    @PutMapping
     @PreAuthorize("hasRole('OWNER')")
-    ResponseEntity<PatrimonioResponse> update(@PathVariable UUID tenantId,
+    ResponseEntity<PatrimonioResponse> update(@RequestHeader("X-Tenant-Id") UUID tenantId,
                                                @Valid @RequestBody PatrimonioRequest request);
 }

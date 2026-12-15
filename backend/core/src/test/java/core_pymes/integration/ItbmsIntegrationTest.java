@@ -29,14 +29,14 @@ class ItbmsIntegrationTest extends AbstractIntegrationTest {
 
     private String createProduct(UUID tenantId, String name, String sku) throws Exception {
         var body = objectMapper.writeValueAsString(Map.of("tenantId", tenantId.toString(), "name", name, "sku", sku));
-        var res = mockMvc.perform(post("/api/v1/core/productos").contentType(MediaType.APPLICATION_JSON).content(body))
+        var res = mockMvc.perform(post("/api/v1/core/productos").header("X-Tenant-Id", tenantId).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk()).andReturn();
         return objectMapper.readTree(res.getResponse().getContentAsString()).get("id").asText();
     }
 
     private String createPres(UUID tenantId, String productId) throws Exception {
         var body = objectMapper.writeValueAsString(Map.of("name", "Unidad", "conversion", 2));
-        var res = mockMvc.perform(post("/api/v1/core/productos/{id}/presentaciones?tenantId={tid}", productId, tenantId)
+        var res = mockMvc.perform(post("/api/v1/core/productos/{id}/presentaciones", productId).header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk()).andReturn();
         return objectMapper.readTree(res.getResponse().getContentAsString()).get("id").asText();
@@ -44,7 +44,7 @@ class ItbmsIntegrationTest extends AbstractIntegrationTest {
 
     private String createProvider(UUID tenantId) throws Exception {
         var body = objectMapper.writeValueAsString(Map.of("tenantId", tenantId.toString(), "name", "Prov ITBMS"));
-        var res = mockMvc.perform(post("/api/v1/core/proveedores").contentType(MediaType.APPLICATION_JSON).content(body))
+        var res = mockMvc.perform(post("/api/v1/core/proveedores").header("X-Tenant-Id", tenantId).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk()).andReturn();
         return objectMapper.readTree(res.getResponse().getContentAsString()).get("id").asText();
     }
@@ -71,7 +71,7 @@ class ItbmsIntegrationTest extends AbstractIntegrationTest {
                 "tenantId", tenantId.toString(), "proveedorId", prov, "fecha", "2026-09-10",
                 "tipo", "FACTURA", "descuentoGlobal", 0, "items", items));
 
-        var res = mockMvc.perform(post("/api/v1/core/facturas").contentType(MediaType.APPLICATION_JSON).content(body))
+        var res = mockMvc.perform(post("/api/v1/core/facturas").header("X-Tenant-Id", tenantId).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.subtotalExento").value(100.0))
                 .andExpect(jsonPath("$.subtotalGravado").value(200.0))
@@ -85,7 +85,7 @@ class ItbmsIntegrationTest extends AbstractIntegrationTest {
         var id = objectMapper.readTree(res.getResponse().getContentAsString()).get("id").asText();
 
         // GET persiste desglose
-        mockMvc.perform(get("/api/v1/core/facturas/{id}?tenantId={tid}", id, tenantId))
+        mockMvc.perform(get("/api/v1/core/facturas/{id}", id).header("X-Tenant-Id", tenantId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.itbmsTotal").value(17.0))
                 .andExpect(jsonPath("$.total").value(317.0));
@@ -102,7 +102,7 @@ class ItbmsIntegrationTest extends AbstractIntegrationTest {
         var body = objectMapper.writeValueAsString(Map.of(
                 "tenantId", tenantId.toString(), "proveedorId", prov, "fecha", "2026-09-11",
                 "tipo", "FACTURA", "items", items));
-        mockMvc.perform(post("/api/v1/core/facturas").contentType(MediaType.APPLICATION_JSON).content(body))
+        mockMvc.perform(post("/api/v1/core/facturas").header("X-Tenant-Id", tenantId).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].itbmsTasa").value(7))
                 .andExpect(jsonPath("$.itbmsTotal").value(7.0))
@@ -124,7 +124,7 @@ class ItbmsIntegrationTest extends AbstractIntegrationTest {
         var body = objectMapper.writeValueAsString(Map.of(
                 "tenantId", tenantId.toString(), "proveedorId", prov, "fecha", "2026-09-12",
                 "tipo", "FACTURA", "items", items));
-        mockMvc.perform(post("/api/v1/core/facturas").contentType(MediaType.APPLICATION_JSON).content(body))
+        mockMvc.perform(post("/api/v1/core/facturas").header("X-Tenant-Id", tenantId).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.subtotalGravado").value(90.0))
                 .andExpect(jsonPath("$.itbmsTotal").value(6.3))
@@ -142,7 +142,7 @@ class ItbmsIntegrationTest extends AbstractIntegrationTest {
         var body = objectMapper.writeValueAsString(Map.of(
                 "tenantId", tenantId.toString(), "proveedorId", prov, "fecha", "2026-09-12",
                 "tipo", "FACTURA", "items", items));
-        mockMvc.perform(post("/api/v1/core/facturas").contentType(MediaType.APPLICATION_JSON).content(body))
+        mockMvc.perform(post("/api/v1/core/facturas").header("X-Tenant-Id", tenantId).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest());
     }
 
@@ -154,7 +154,7 @@ class ItbmsIntegrationTest extends AbstractIntegrationTest {
         var body = objectMapper.writeValueAsString(Map.of(
                 "tenantId", tenantId.toString(), "proveedorId", prov, "fecha", "2026-09-12",
                 "tipo", "GASTO_OPERATIVO", "total", 500));
-        mockMvc.perform(post("/api/v1/core/facturas").contentType(MediaType.APPLICATION_JSON).content(body))
+        mockMvc.perform(post("/api/v1/core/facturas").header("X-Tenant-Id", tenantId).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.itbmsTotal").value(0.0))
                 .andExpect(jsonPath("$.total").value(500.0));

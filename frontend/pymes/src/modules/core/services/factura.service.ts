@@ -17,7 +17,7 @@ export const facturaService = {
   remove(id: string, tenantId: string) {
     return api.delete(`/core/facturas/${id}`, { params: { tenantId } })
   },
-  pay(id: string, tenantId: string) {
-    return api.post<Factura>(`/core/facturas/${id}/pagar`, {}, { params: { tenantId } })
+  pay(id: string) {
+    return api.post<Factura>(`/core/facturas/${id}/pagar`, {})
   },
 }

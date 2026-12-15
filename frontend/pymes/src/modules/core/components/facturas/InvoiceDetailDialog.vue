@@ -126,6 +126,7 @@ const detailColumns = computed(() => [
           row-key="id"
           hide-pagination
           hide-bottom
+          :pagination="{ rowsPerPage: 0 }"
         />
       </q-card-section>
       <q-separator dark />

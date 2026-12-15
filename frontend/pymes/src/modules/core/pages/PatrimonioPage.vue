@@ -29,7 +29,7 @@ async function load() {
   if (!tenantId) return;
   loading.value = true;
   try {
-    const patRes = await patrimonioService.get(tenantId);
+    const patRes = await patrimonioService.get();
     data.value = patRes.data;
     // ponytail: 204 sin contenido = mes sin datos, no es error.
     let met: MetricasFinancieras | null = null;
@@ -103,7 +103,7 @@ async function save() {
   }
   saving.value = true;
   try {
-    await patrimonioService.update(tenantId, {
+    await patrimonioService.update({
       tenantId,
       capitalInicial: form.value.capitalInicial,
       fechaInicio: form.value.fechaInicio || null,

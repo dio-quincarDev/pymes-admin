@@ -2,7 +2,6 @@ package auth.pymes.integration.api;
 
 import auth.pymes.common.config.OAuth2AuthenticationSuccessHandler;
 import auth.pymes.common.models.dto.request.OAuth2IntentRequest;
-import auth.pymes.common.models.dto.response.OAuth2IntentResponse;
 import auth.pymes.integration.AbstractIntegrationTest;
 import auth.pymes.testutil.TestApiPaths;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -142,8 +141,8 @@ class OAuth2LoginIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        @DisplayName("Usuario con Tenant existente e IntentId → Login OAuth2 → Crea NUEVA empresa")
-        void userWithExistingTenant_AndIntent_CreatesNewTenant() throws Exception {
+        @DisplayName("Usuario con Tenant existente e IntentId → rechaza 2ª empresa FREE (DS-030)")
+        void userWithExistingTenant_AndIntent_RejectsSecondTenant() throws Exception {
             // 1. Preparar usuario y tenant existente
             String email = "intent-priority@oauth.test";
             UUID userId = UUID.randomUUID();
@@ -188,17 +187,17 @@ class OAuth2LoginIntegrationTest extends AbstractIntegrationTest {
 
             oAuth2Handler.onAuthenticationSuccess(request, response, auth);
 
-            // 4. Validar: El usuario ahora debe tener 2 Tenants
+            // 4. DS-030: el plan FREE permite una sola empresa; el intent NO crea una 2ª.
+            // El handler traduce AuthApiException a redirect ?error=TNT008 (cubierto en InvitacionCupoIntegrationTest)
             Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM user_tenants WHERE user_id = ?", Integer.class, userId);
-            
-            assertThat(count).isEqualTo(2);
-            
-            // Verificar que se creó el tenant con el nombre del Intent
+
+            assertThat(count).isEqualTo(1);
+
             List<Map<String, Object>> tenants = jdbcTemplate.queryForList(
-                "SELECT t.name FROM tenants t JOIN user_tenants ut ON t.id = ut.tenant_id WHERE ut.user_id = ? ORDER BY t.created_at DESC", userId);
-            
-            assertThat(tenants).extracting(m -> m.get("name")).contains("Nueva Empresa Intent", "Vieja Empresa");
+                "SELECT t.name FROM tenants t JOIN user_tenants ut ON t.id = ut.tenant_id WHERE ut.user_id = ?", userId);
+
+            assertThat(tenants).extracting(m -> m.get("name")).containsExactly("Vieja Empresa");
         }
 
         @Test

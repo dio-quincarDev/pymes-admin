@@ -146,7 +146,7 @@ public class AnalyticsServiceImpl implements AnalyticsService {
         var sql = """
                 WITH current_prices AS (
                     SELECT ii.product_id, p.name AS product_name,
-                           AVG(ii.unit_price / NULLIF(ii.conversion_factor, 0)) AS current_avg_price
+                           AVG(ii.unit_price) AS current_avg_price
                     FROM core.invoice_items ii
                     JOIN core.invoices i ON ii.invoice_id = i.id
                     JOIN core.products p ON ii.product_id = p.id
@@ -154,7 +154,7 @@ public class AnalyticsServiceImpl implements AnalyticsService {
                     GROUP BY ii.product_id, p.name
                 ), moving_avg AS (
                     SELECT ii.product_id,
-                            AVG(ii.unit_price / NULLIF(ii.conversion_factor, 0)) AS moving_avg_90d
+                            AVG(ii.unit_price) AS moving_avg_90d
                     FROM core.invoice_items ii
                     JOIN core.invoices i ON ii.invoice_id = i.id
                     WHERE i.tenant_id = ? AND i.status = 'PAGADA' AND i.issue_date >= ? AND i.issue_date < ?
@@ -189,7 +189,7 @@ public class AnalyticsServiceImpl implements AnalyticsService {
         var sql = """
                 WITH current_prices AS (
                     SELECT ii.product_id, p.name AS product_name,
-                           AVG(ii.unit_price / NULLIF(ii.conversion_factor, 0)) AS avg_price
+                           AVG(ii.unit_price) AS avg_price
                     FROM core.invoice_items ii
                     JOIN core.invoices i ON ii.invoice_id = i.id
                     JOIN core.products p ON ii.product_id = p.id
@@ -197,7 +197,7 @@ public class AnalyticsServiceImpl implements AnalyticsService {
                     GROUP BY ii.product_id, p.name
                 ), previous_prices AS (
                     SELECT ii.product_id,
-                            AVG(ii.unit_price / NULLIF(ii.conversion_factor, 0)) AS avg_price
+                            AVG(ii.unit_price) AS avg_price
                     FROM core.invoice_items ii
                     JOIN core.invoices i ON ii.invoice_id = i.id
                     WHERE i.tenant_id = ? AND i.status = 'PAGADA' AND i.issue_date >= ? AND i.issue_date < ?
@@ -356,8 +356,8 @@ public class AnalyticsServiceImpl implements AnalyticsService {
         var variationSql = """
                 WITH stats AS (
                     SELECT ii.product_id, p.name AS product_name,
-                           AVG(ii.unit_price / NULLIF(ii.conversion_factor, 0)) AS avg_price,
-                           STDDEV(ii.unit_price / NULLIF(ii.conversion_factor, 0)) AS stddev_price,
+                           AVG(ii.unit_price) AS avg_price,
+                           STDDEV(ii.unit_price) AS stddev_price,
                            COUNT(*) AS purchases,
                            COUNT(DISTINCT i.provider_id) AS provider_count
                     FROM core.invoice_items ii
@@ -389,8 +389,8 @@ public class AnalyticsServiceImpl implements AnalyticsService {
         var premiumSql = """
                 WITH product_avg AS (
                     SELECT ii.product_id, p.name AS product_name,
-                            AVG(ii.unit_price / NULLIF(ii.conversion_factor, 0)) AS product_avg_price,
-                            MIN(ii.unit_price / NULLIF(ii.conversion_factor, 0)) AS min_price
+                            AVG(ii.unit_price) AS product_avg_price,
+                            MIN(ii.unit_price) AS min_price
                     FROM core.invoice_items ii
                     JOIN core.invoices i ON ii.invoice_id = i.id
                     JOIN core.products p ON ii.product_id = p.id
@@ -400,7 +400,7 @@ public class AnalyticsServiceImpl implements AnalyticsService {
                 supplier_prices AS (
                     SELECT ii.product_id, p.name AS product_name,
                             pr.id AS provider_id, pr.name AS provider_name,
-                            AVG(ii.unit_price / NULLIF(ii.conversion_factor, 0)) AS avg_price,
+                            AVG(ii.unit_price) AS avg_price,
                             COUNT(*) AS purchases
                     FROM core.invoice_items ii
                     JOIN core.invoices i ON ii.invoice_id = i.id
@@ -454,10 +454,10 @@ public class AnalyticsServiceImpl implements AnalyticsService {
                 SELECT p.id AS product_id, p.name AS product_name,
                        pr.id AS provider_id, pr.name AS provider_name,
                        COUNT(*) AS purchase_count,
-                       ROUND(AVG(ii.unit_price / NULLIF(ii.conversion_factor, 0)), 4) AS avg_price,
-                       ROUND(MIN(ii.unit_price / NULLIF(ii.conversion_factor, 0)), 4) AS min_price,
-                       ROUND(MAX(ii.unit_price / NULLIF(ii.conversion_factor, 0)), 4) AS max_price,
-                       COALESCE(ROUND(STDDEV(ii.unit_price / NULLIF(ii.conversion_factor, 0)), 4), 0) AS price_stddev
+                       ROUND(AVG(ii.unit_price), 4) AS avg_price,
+                       ROUND(MIN(ii.unit_price), 4) AS min_price,
+                       ROUND(MAX(ii.unit_price), 4) AS max_price,
+                       COALESCE(ROUND(STDDEV(ii.unit_price), 4), 0) AS price_stddev
                 FROM core.invoice_items ii
                 JOIN core.invoices i ON ii.invoice_id = i.id
                 JOIN core.products p ON ii.product_id = p.id
@@ -545,7 +545,7 @@ public class AnalyticsServiceImpl implements AnalyticsService {
         var sql = """
                 WITH daily_prices AS (
                     SELECT ii.product_id, i.issue_date,
-                           AVG(ii.unit_price / NULLIF(ii.conversion_factor, 0)) AS unit_price
+                           AVG(ii.unit_price) AS unit_price
                     FROM core.invoice_items ii
                     JOIN core.invoices i ON ii.invoice_id = i.id
                     WHERE i.tenant_id = ? AND i.status = 'PAGADA' AND i.issue_date >= ? AND i.issue_date < ?
@@ -791,8 +791,11 @@ public class AnalyticsServiceImpl implements AnalyticsService {
                                 + gananciaBruta.setScale(2, RoundingMode.HALF_UP).toPlainString()
                                 + " después de pagar la mercancía"
                         : "Después de pagar la mercancía no te queda ganancia";
+                var fijosTexto = mesEnCurso
+                        ? "Los fijos presupuestados hasta hoy son $"
+                        : "Los fijos presupuestados del mes son $";
                 criticals.add(alert("DAILY_COST_CONTROL", "Los costos fijos se comen tu ganancia",
-                        ritmo + ". Los fijos que han corrido son $"
+                        ritmo + ". " + fijosTexto
                                 + fijosCorridos.setScale(2, RoundingMode.HALF_UP).toPlainString()
                                 + ". Te faltan $" + faltante + ".",
                         fijosCorridos, gananciaBruta, "Reduce costos fijos o sube el margen de tus ventas."));

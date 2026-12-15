@@ -76,7 +76,7 @@ public class ProductoServiceImpl implements ProductoService {
 
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(cacheNames = "productos", key = "#id")
+    @Cacheable(cacheNames = "productos", key = "#tenantId + ':' + #id")
     public ProductoResponse findById(UUID id, UUID tenantId) {
         var producto = getProducto(id, tenantId);
         return mapper.toResponse(producto, mapPresentaciones(id), findProveedor(producto.getProviderId()));
@@ -85,24 +85,24 @@ public class ProductoServiceImpl implements ProductoService {
     @Override
     @Transactional
     @CacheEvict(cacheNames = "productos", allEntries = true)
-    public ProductoResponse create(ProductoRequest request) {
+    public ProductoResponse create(UUID tenantId, ProductoRequest request) {
         var providedSku = request.sku();
         boolean autoSku = providedSku == null || providedSku.isBlank();
 
-        if (!autoSku && productoRepository.existsByTenantIdAndSku(request.tenantId(), providedSku)) {
+        if (!autoSku && productoRepository.existsByTenantIdAndSku(tenantId, providedSku)) {
             throw new DuplicateResourceException("SKU already exists: " + providedSku);
         }
 
         // ponytail: index-friendly MAX via ORDER BY sku DESC LIMIT 1 + retry, covers soft-deleted rows (idx_products_tenant_sku WHERE sku IS NOT NULL)
-        int baseSeq = autoSku ? resolveMaxSkuSeq(request.tenantId()) : -1;
+        int baseSeq = autoSku ? resolveMaxSkuSeq(tenantId) : -1;
         for (int attempt = 0; attempt < 5; attempt++) {
             var sku = autoSku ? String.format("P-%04d", baseSeq + 1 + attempt) : providedSku;
             var producto = Producto.builder()
-                    .tenantId(request.tenantId())
+                    .tenantId(tenantId)
                     .name(request.name())
                     .sku(sku)
                     .category(blankToNull(request.category()))
-                    .baseUnit(resolveBaseUnit(request.tenantId(), request.baseUnit()))
+                    .baseUnit(resolveBaseUnit(tenantId, request.baseUnit()))
                     .imageUrl(blankToNull(request.imageUrl()))
                     .minQuantity(request.minQuantity())
                     .maxQuantity(request.maxQuantity())
@@ -115,8 +115,8 @@ public class ProductoServiceImpl implements ProductoService {
                 return mapper.toResponse(producto, List.of(), findProveedor(producto.getProviderId()));
             } catch (DataIntegrityViolationException e) {
                 if (!autoSku) throw new DuplicateResourceException("SKU already exists: " + sku);
-                log.warn("SKU collision {} for tenant {}, retry {}", sku, request.tenantId(), attempt + 1);
-                if (attempt == 4) throw new DuplicateResourceException("SKU collision after retries for tenant " + request.tenantId());
+                log.warn("SKU collision {} for tenant {}, retry {}", sku, tenantId, attempt + 1);
+                if (attempt == 4) throw new DuplicateResourceException("SKU collision after retries for tenant " + tenantId);
             }
         }
         throw new IllegalStateException("unreachable SKU generation");

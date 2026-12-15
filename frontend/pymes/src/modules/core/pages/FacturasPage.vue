@@ -597,7 +597,7 @@ async function loadDependencies() {
   try {
     const [provs, setupRes, prodsRes, colRes, gfRes] = await Promise.all([
       proveedorService.getAll(tenantId),
-      api.get<SetupInfo>(`/core/setup/${tenantId}`),
+      api.get<SetupInfo>('/core/setup'),
       // ponytail: cache-first getAll (productos @Cacheable) — full list, no 100 truncation, category search stays client
       productoService.getAll(tenantId),
       costoService.getAllCollaboradores(tenantId),
@@ -734,7 +734,7 @@ async function pay() {
   if (!payingItem.value || !tenantId) return;
   paying.value = true;
   try {
-    const res = await facturaService.pay(payingItem.value.id, tenantId);
+    const res = await facturaService.pay(payingItem.value.id);
     const idx = rows.value.findIndex((r) => r.id === payingItem.value!.id);
     if (idx >= 0) rows.value[idx] = res.data;
     payDialog.value = false;

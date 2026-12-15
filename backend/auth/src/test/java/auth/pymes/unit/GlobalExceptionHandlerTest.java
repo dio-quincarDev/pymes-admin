@@ -10,6 +10,7 @@ import auth.pymes.utils.exception.token.TokenInvalidException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -19,6 +20,7 @@ import org.springframework.validation.BindingResult;
 import org.springframework.validation.FieldError;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.List;
 
@@ -40,6 +42,16 @@ class GlobalExceptionHandlerTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(response.getBody().codigo()).isEqualTo(CodigoError.INVALID_CREDENTIALS.getCodigo());
+    }
+
+    @Test
+    @DisplayName("Ruta inexistente: 404 RSC001 (no 500 ERR999)")
+    void rutaInexistente_Devuelve404Rsc001() {
+        ResponseEntity<ErrorResponse> response = handler.handleNoResourceFound(
+                new NoResourceFoundException(HttpMethod.GET, "/api/v1/auth/no-existe"), request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(response.getBody().codigo()).isEqualTo(CodigoError.RESOURCE_NOT_FOUND.getCodigo());
     }
 
     @Test

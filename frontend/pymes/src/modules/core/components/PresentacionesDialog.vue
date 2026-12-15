@@ -48,7 +48,7 @@ async function addPresentation() {
   if (!canAdd.value || !props.product || !tenantId) return
   addingPres.value = true
   try {
-    const res = await productoService.addPresentation(props.product.id, presForm.value, tenantId)
+    const res = await productoService.addPresentation(props.product.id, presForm.value)
     presItems.value.push(res.data)
     presForm.value = { name: '', conversion: 1 }
     emit('updated')

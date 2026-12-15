@@ -10,6 +10,9 @@ public final class InvoiceCalculator {
 
     private InvoiceCalculator() {}
 
+    // DS-011: tope de DECIMAL(12,2) — 10 dígitos enteros
+    private static final BigDecimal MAX_AMOUNT = new BigDecimal("9999999999.99");
+
     public record CalculatedItem(
             BigDecimal quantity,
             BigDecimal unitPrice,
@@ -95,9 +98,20 @@ public final class InvoiceCalculator {
             }
         }
 
+        // 5.5) DS-011: invariantes de item — el calculator es el trust boundary de los importes
+        if (quantity.signum() <= 0) {
+            throw new InvalidInputException("La cantidad debe ser mayor que cero");
+        }
+        if (unitPrice.signum() < 0) {
+            throw new InvalidInputException("El precio unitario no puede ser negativo");
+        }
+
         // 6) Resolve discount
         if (req.descuentoInput() != null) {
             if (Boolean.TRUE.equals(req.descuentoEsPorcentaje())) {
+                if (req.descuentoInput().signum() < 0 || req.descuentoInput().compareTo(BigDecimal.valueOf(100)) > 0) {
+                    throw new InvalidInputException("El descuento porcentual debe estar entre 0 y 100");
+                }
                 BigDecimal base = quantity.multiply(unitPrice);
                 discount = base.multiply(req.descuentoInput()).divide(BigDecimal.valueOf(100), 6, RoundingMode.HALF_UP);
             } else {
@@ -109,6 +123,16 @@ public final class InvoiceCalculator {
 
         // 7) Final subtotal (net) — round per-item HALF_UP 2 so sum(items)==header total (fixes 0.01 diff like 2.27*5.80)
         BigDecimal gross = quantity.multiply(unitPrice);
+        // DS-011: rechazar en 400 antes de que el overflow de DECIMAL(12,2) sea un 500 de la DB
+        if (gross.compareTo(MAX_AMOUNT) > 0) {
+            throw new InvalidInputException("El importe del item excede el máximo admitido");
+        }
+        if (discount.signum() < 0) {
+            throw new InvalidInputException("El descuento no puede ser negativo");
+        }
+        if (discount.compareTo(gross) > 0) {
+            throw new InvalidInputException("El descuento no puede exceder el importe del item");
+        }
         BigDecimal netSubtotal = gross.subtract(discount).setScale(2, RoundingMode.HALF_UP);
 
         // 8) ITBMS per item: 0, 7, 10 — default 7, descuento before impuesto

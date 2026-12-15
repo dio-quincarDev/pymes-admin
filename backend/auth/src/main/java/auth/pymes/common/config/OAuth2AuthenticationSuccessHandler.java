@@ -9,8 +9,11 @@ import auth.pymes.common.models.enums.RoleName;
 import auth.pymes.repositories.TenantRepository;
 import auth.pymes.repositories.UserEntityRepository;
 import auth.pymes.repositories.UserTenantRepository;
+import auth.pymes.service.AuditService;
 import auth.pymes.service.JwtService;
 import auth.pymes.service.OAuth2IntentService;
+import auth.pymes.service.TenantService;
+import auth.pymes.utils.exception.auth.AuthApiException;
 import auth.pymes.utils.exception.custom.ResourceNotFoundException;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
@@ -52,7 +55,9 @@ public class OAuth2AuthenticationSuccessHandler extends SimpleUrlAuthenticationS
     private final UserTenantRepository userTenantRepository;
     private final TenantRepository tenantRepository;
     private final OAuth2IntentService oauth2IntentService;
+    private final TenantService tenantService;
     private final RedisTemplate<String, Object> redisTemplate;
+    private final AuditService auditService;
 
     @Value("${app.cors.allowed-origins:http://localhost:9200}")
     private String frontendUrl;
@@ -70,8 +75,13 @@ public class OAuth2AuthenticationSuccessHandler extends SimpleUrlAuthenticationS
         log.info("OAuth2 Login exitoso para: {}. intentId: {}", email, intentId);
 
         // 1. Buscar usuario en DB
-        UserEntity user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException(USER_NOT_FOUND_BY_EMAIL, email));
+        UserEntity user = userRepository.findByEmail(email).orElse(null);
+        if (user == null) {
+            auditService.record("LOGIN_FAILED", null, null, "AUTH", null,
+                    Map.of("provider", "GOOGLE", "reason", "not_registered",
+                            "email", email == null ? "unknown" : email), request);
+            throw new ResourceNotFoundException(USER_NOT_FOUND_BY_EMAIL, email);
+        }
 
         UUID activeTenantId = null;
         String role = "USER";
@@ -84,35 +94,28 @@ public class OAuth2AuthenticationSuccessHandler extends SimpleUrlAuthenticationS
                 OAuth2IntentRequest intent = intentOpt.get();
                 log.info("Procesando intent para empresa nueva: {}", intent.companyName());
 
-                if (tenantRepository.findBySlug(intent.companySlug()).isPresent()) {
-                    log.warn("Tenant {} ya existe, redirigiendo con error TNT003", intent.companySlug());
+                Tenant tenant;
+                try {
+                    // DS-030: la única puerta de creación FREE valida cupo OWNER y slug; el redirect
+                    // flow no puede lanzar al cliente, así que traduce AuthApiException a ?error=
+                    tenant = tenantService.createFreeTenantForOwner(
+                            user.getId(), intent.companyName(), intent.companySlug(), null);
+                } catch (AuthApiException e) {
+                    log.warn("Creación de tenant FREE rechazada para {}: {} ({}), redirigiendo con error",
+                            email, e.getMessage(), e.getCodigo());
                     oauth2IntentService.deleteIntent(intentId);
                     clearIntentCookie(request, response);
-                    String errorUrl = frontendUrl + "/#/auth/callback?error=TNT003";
+                    String errorUrl = frontendUrl + "/#/auth/callback?error=" + e.getCodigo();
                     getRedirectStrategy().sendRedirect(request, response, errorUrl);
                     return;
                 }
 
-                Tenant tenant = Tenant.builder()
-                        .name(intent.companyName())
-                        .slug(intent.companySlug())
-                        .plan(PlanName.FREE)
-                        .isActive(true)
-                        .build();
-                tenant = tenantRepository.save(tenant);
-
-                UserTenant userTenant = UserTenant.builder()
-                        .userId(user.getId())
-                        .tenantId(tenant.getId())
-                        .role(RoleName.OWNER)
-                        .isActive(true)
-                        .acceptedAt(ZonedDateTime.now())
-                        .build();
-                userTenantRepository.save(userTenant);
-
                 activeTenantId = tenant.getId();
                 role = RoleName.OWNER.name();
                 plan = PlanName.FREE.name();
+
+                auditService.record("TENANT_CREATED", tenant.getId(), user.getId(), "TENANT", tenant.getId(),
+                        Map.of("slug", intent.companySlug(), "plan", plan, "provider", "GOOGLE"), request);
 
                 oauth2IntentService.deleteIntent(intentId);
                 clearIntentCookie(request, response);
@@ -137,6 +140,9 @@ public class OAuth2AuthenticationSuccessHandler extends SimpleUrlAuthenticationS
                 clearIntentCookie(request, response);
             }
         }
+
+        auditService.record("LOGIN", activeTenantId, user.getId(), "AUTH", null,
+                Map.of("provider", "GOOGLE", "role", role, "plan", plan), request);
 
         // 5. Generar Tokens JWT
         String accessToken = jwtService.generateAccessToken(user, activeTenantId, role, plan);

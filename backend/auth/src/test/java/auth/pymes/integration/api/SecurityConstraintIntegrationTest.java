@@ -1,8 +1,10 @@
 package auth.pymes.integration.api;
 
+import auth.pymes.common.models.dto.request.AcceptInvitationRequest;
 import auth.pymes.common.models.dto.request.CreateInvitationRequest;
 import auth.pymes.common.models.dto.request.LoginRequest;
 import auth.pymes.common.models.dto.request.RegisterRequest;
+import auth.pymes.common.models.dto.request.VerifyEmailRequest;
 import auth.pymes.common.models.enums.RoleName;
 import auth.pymes.integration.AbstractIntegrationTest;
 import auth.pymes.testutil.TestApiPaths;
@@ -97,7 +99,7 @@ class SecurityConstraintIntegrationTest extends AbstractIntegrationTest {
         MvcResult verifyResult = mockMvc.perform(post(TestApiPaths.AUTH_VERIFY_EMAIL)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
-                                new auth.pymes.common.models.dto.request.VerifyEmailRequest(verificationToken, ownerEmail))))
+                                new VerifyEmailRequest(verificationToken, ownerEmail))))
                 .andExpect(status().isOk())
                 .andReturn();
 
@@ -146,7 +148,7 @@ class SecurityConstraintIntegrationTest extends AbstractIntegrationTest {
         MvcResult result = mockMvc.perform(post(TestApiPaths.AUTH_VERIFY_EMAIL)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
-                                new auth.pymes.common.models.dto.request.VerifyEmailRequest(verificationToken, email))))
+                                new VerifyEmailRequest(verificationToken, email))))
                 .andExpect(status().isOk())
                 .andReturn();
 
@@ -321,7 +323,7 @@ class SecurityConstraintIntegrationTest extends AbstractIntegrationTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .header("Authorization", "Bearer " + userToken)
                             .content(objectMapper.writeValueAsString(
-                                    new auth.pymes.common.models.dto.request.AcceptInvitationRequest(invitationToken))))
+                                    new AcceptInvitationRequest(invitationToken))))
                     .andExpect(status().isOk());
         }
 
@@ -380,7 +382,7 @@ class SecurityConstraintIntegrationTest extends AbstractIntegrationTest {
             mockMvc.perform(post(TestApiPaths.AUTH_VERIFY_EMAIL)
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(
-                                    new auth.pymes.common.models.dto.request.VerifyEmailRequest(verificationToken, userEmail))))
+                                    new VerifyEmailRequest(verificationToken, userEmail))))
                     .andExpect(status().isOk());
 
             // 3. Login

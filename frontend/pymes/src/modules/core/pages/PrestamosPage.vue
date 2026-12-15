@@ -172,7 +172,7 @@ async function savePago() {
   if (!pagoPrestamo.value || !tenantId) return;
   savingPago.value = true;
   try {
-    await prestamoService.createPago(pagoPrestamo.value.id, pagoForm.value, tenantId);
+    await prestamoService.createPago(pagoPrestamo.value.id, pagoForm.value);
     $q.notify({ type: 'positive', message: 'Pago registrado' });
     pagoForm.value = { monto: 0, fechaPago: toLocalISODate(new Date()) };
     await loadPagos(pagoPrestamo.value.id);

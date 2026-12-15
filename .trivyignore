@@ -1,0 +1,7 @@
+# Excepciones aceptadas para el gate de Trivy de CI (ci.yml lo aplica via trivyignores).
+# Formato: una linea por CVE con su justificacion arriba.
+# Regla: solo CVEs con riesgo aceptado y documentado; al subir el parent que lo
+# corrige, la linea se borra.
+#
+# Hoy: vacio. CVE-2026-22731/22733 (bypass en actuator) se cerraron subiendo
+# auth 3.4.3 -> 3.5.14 y gateway 3.3.10 -> 3.5.14 / Cloud 2023.0.1 -> 2025.0.0.

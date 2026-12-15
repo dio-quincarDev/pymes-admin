@@ -68,4 +68,13 @@ public class RateLimitService {
         long attempts = value != null ? Long.parseLong(value) : 0;
         return Math.max(0, MAX_ATTEMPTS - attempts);
     }
+
+    /** TM-09: un login exitoso no debe consumir el balde — best-effort, Redis caído no rompe el login */
+    public void delete(String key) {
+        try {
+            redisTemplate.delete(RATE_LIMIT_PREFIX + key);
+        } catch (Exception e) {
+            log.warn("Rate limit: no se pudo resetear key={}", key);
+        }
+    }
 }

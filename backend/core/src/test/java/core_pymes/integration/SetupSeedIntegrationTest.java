@@ -62,7 +62,7 @@ class SetupSeedIntegrationTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("GET setup/preview/{industry} returns products")
     void previewIndustry_returnsProducts() throws Exception {
-        mockMvc.perform(get("/api/v1/core/setup/preview/{industry}", "restaurante"))
+        mockMvc.perform(get("/api/v1/core/setup/preview/{industry}", "restaurante").header("X-Tenant-Id", UUID.randomUUID()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.products").isArray())
                 .andExpect(jsonPath("$.products.length()").isNumber())
@@ -73,7 +73,7 @@ class SetupSeedIntegrationTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("GET setup/preview/{industry} returns default with products")
     void previewIndustry_defaultHasProducts() throws Exception {
-        mockMvc.perform(get("/api/v1/core/setup/preview/{industry}", "default"))
+        mockMvc.perform(get("/api/v1/core/setup/preview/{industry}", "default").header("X-Tenant-Id", UUID.randomUUID()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.products").isArray())
                 .andExpect(jsonPath("$.products.length()").value(2));
@@ -84,7 +84,7 @@ class SetupSeedIntegrationTest extends AbstractIntegrationTest {
     void getOrInitialize_CreatesNew() throws Exception {
         var tenantId = UUID.randomUUID();
 
-        mockMvc.perform(get("/api/v1/core/setup/{tenantId}", tenantId))
+        mockMvc.perform(get("/api/v1/core/setup").header("X-Tenant-Id", tenantId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.tenantId").value(tenantId.toString()))
                 .andExpect(jsonPath("$.onboardingCompleted").value(false));
@@ -95,13 +95,13 @@ class SetupSeedIntegrationTest extends AbstractIntegrationTest {
     void getOrInitialize_IsIdempotent() throws Exception {
         var tenantId = UUID.randomUUID();
 
-        var first = mockMvc.perform(get("/api/v1/core/setup/{tenantId}", tenantId))
+        var first = mockMvc.perform(get("/api/v1/core/setup").header("X-Tenant-Id", tenantId))
                 .andExpect(status().isOk())
                 .andReturn();
 
         var firstJson = objectMapper.readTree(first.getResponse().getContentAsString());
 
-        var second = mockMvc.perform(get("/api/v1/core/setup/{tenantId}", tenantId))
+        var second = mockMvc.perform(get("/api/v1/core/setup").header("X-Tenant-Id", tenantId))
                 .andExpect(status().isOk())
                 .andReturn();
 
@@ -116,7 +116,7 @@ class SetupSeedIntegrationTest extends AbstractIntegrationTest {
     void completeOnboarding_Success() throws Exception {
         var tenantId = UUID.randomUUID();
 
-        mockMvc.perform(post("/api/v1/core/setup/{tenantId}/onboarding", tenantId)
+        mockMvc.perform(post("/api/v1/core/setup/onboarding").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("industry", "restaurante"))))
                 .andExpect(status().isOk())
@@ -130,7 +130,7 @@ class SetupSeedIntegrationTest extends AbstractIntegrationTest {
     void completeOnboarding_InvalidIndustry_ReturnsBadRequest() throws Exception {
         var tenantId = UUID.randomUUID();
 
-        mockMvc.perform(post("/api/v1/core/setup/{tenantId}/onboarding", tenantId)
+        mockMvc.perform(post("/api/v1/core/setup/onboarding").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("industry", "inventada"))))
                 .andExpect(status().isBadRequest())
@@ -142,12 +142,12 @@ class SetupSeedIntegrationTest extends AbstractIntegrationTest {
     void completeOnboarding_ThenGetReturnsCompleted() throws Exception {
         var tenantId = UUID.randomUUID();
 
-        mockMvc.perform(post("/api/v1/core/setup/{tenantId}/onboarding", tenantId)
+        mockMvc.perform(post("/api/v1/core/setup/onboarding").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("industry", "bares"))))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(get("/api/v1/core/setup/{tenantId}", tenantId))
+        mockMvc.perform(get("/api/v1/core/setup").header("X-Tenant-Id", tenantId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.industry").value("bares"))
                 .andExpect(jsonPath("$.onboardingCompleted").value(true))
@@ -160,7 +160,7 @@ class SetupSeedIntegrationTest extends AbstractIntegrationTest {
     void completeOnboarding_copiesProductsToTenant() throws Exception {
         var tenantId = UUID.randomUUID();
 
-        mockMvc.perform(post("/api/v1/core/setup/{tenantId}/onboarding", tenantId)
+        mockMvc.perform(post("/api/v1/core/setup/onboarding").header("X-Tenant-Id", tenantId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("industry", "restaurante"))))
                 .andExpect(status().isOk())
@@ -191,12 +191,12 @@ class SetupSeedIntegrationTest extends AbstractIntegrationTest {
         var tenantA = UUID.randomUUID();
         var tenantB = UUID.randomUUID();
 
-        mockMvc.perform(post("/api/v1/core/setup/{tenantId}/onboarding", tenantA)
+        mockMvc.perform(post("/api/v1/core/setup/onboarding").header("X-Tenant-Id", tenantA)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("industry", "ferreteria"))))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(post("/api/v1/core/setup/{tenantId}/onboarding", tenantB)
+        mockMvc.perform(post("/api/v1/core/setup/onboarding").header("X-Tenant-Id", tenantB)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("industry", "ferreteria"))))
                 .andExpect(status().isOk());

@@ -59,8 +59,8 @@ class RedisTenantIsolationIntegrationTest extends AbstractIntegrationTest {
         String keyB = "tenant:" + tenantB + ":auth:token_blacklist:" + tokenId;
 
         // Set values for both tenants
-        stringRedisTemplate.opsForValue().set(keyA, "revoked", 120, java.util.concurrent.TimeUnit.SECONDS);
-        stringRedisTemplate.opsForValue().set(keyB, "active", 120, java.util.concurrent.TimeUnit.SECONDS);
+        stringRedisTemplate.opsForValue().set(keyA, "revoked", 120, TimeUnit.SECONDS);
+        stringRedisTemplate.opsForValue().set(keyB, "active", 120, TimeUnit.SECONDS);
 
         // Verify each tenant sees their own
         String valA = stringRedisTemplate.opsForValue().get(keyA);

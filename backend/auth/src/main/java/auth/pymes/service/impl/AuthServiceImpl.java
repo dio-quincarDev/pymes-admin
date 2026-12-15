@@ -6,28 +6,28 @@ import auth.pymes.common.models.dto.request.RegisterRequest;
 import auth.pymes.common.models.dto.request.TokenRefreshRequest;
 import auth.pymes.common.models.dto.response.AuthResponse;
 import auth.pymes.common.models.dto.response.LogoutResponse;
-import auth.pymes.common.models.entities.AuditLog;
 import auth.pymes.common.models.entities.Tenant;
 import auth.pymes.common.models.entities.UserEntity;
 import auth.pymes.common.models.entities.UserTenant;
 import auth.pymes.common.models.enums.AuthProvider;
-import auth.pymes.common.models.enums.PlanName;
 import auth.pymes.common.models.enums.RoleName;
 import auth.pymes.common.models.mappers.TenantMapper;
 import auth.pymes.common.models.mappers.UserMapper;
-import auth.pymes.repositories.AuditLogRepository;
 import auth.pymes.repositories.RefreshTokenRepository;
 import auth.pymes.repositories.TenantRepository;
 import auth.pymes.repositories.UserEntityRepository;
 import auth.pymes.repositories.UserTenantRepository;
+import auth.pymes.service.AuditService;
 import auth.pymes.service.AuthService;
 import auth.pymes.service.EmailVerificationService;
 import auth.pymes.service.JwtService;
+import auth.pymes.service.TenantService;
 import auth.pymes.utils.exception.auth.AuthenticationException;
 import auth.pymes.utils.exception.auth.AuthorizationException;
 import auth.pymes.utils.exception.custom.DuplicateResourceException;
 import auth.pymes.utils.exception.custom.InvalidInputException;
 import auth.pymes.utils.exception.custom.ResourceNotFoundException;
+import auth.pymes.utils.tools.ClientIpResolver;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -54,7 +54,7 @@ public class AuthServiceImpl implements AuthService {
     private final UserEntityRepository userRepository;
     private final TenantRepository tenantRepository;
     private final UserTenantRepository userTenantRepository;
-    private final AuditLogRepository auditLogRepository;
+    private final AuditService auditService;
     private final RefreshTokenRepository refreshTokenRepository;
     private final JwtService jwtService;
     private final PasswordEncoder passwordEncoder;
@@ -62,6 +62,7 @@ public class AuthServiceImpl implements AuthService {
     private final RateLimitService rateLimitService;
     private final UserMapper userMapper;
     private final TenantMapper tenantMapper;
+    private final TenantService tenantService;
     private final EmailVerificationService emailVerificationService;
     private final RedisTemplate<String, Object> redisTemplate;
 
@@ -71,7 +72,7 @@ public class AuthServiceImpl implements AuthService {
     @Transactional
     public AuthResponse register(RegisterRequest request, HttpServletRequest httpRequest) {
         // Rate limit: prevent registration spam (by IP)
-        String rateLimitKey = "register:" + httpRequest.getRemoteAddr();
+        String rateLimitKey = "register:" + ClientIpResolver.resolve(httpRequest);
         if (!rateLimitService.isAllowed(rateLimitKey)) {
             throw new InvalidInputException(RATE_LIMIT_EXCEEDED, rateLimitService.getRemainingAttempts(rateLimitKey));
         }
@@ -114,32 +115,18 @@ public class AuthServiceImpl implements AuthService {
         user = userRepository.save(user);
         log.info("Usuario local creado: {}", user.getEmail());
 
-        Tenant tenant = Tenant.builder()
-                .name(request.companyName())
-                .slug(request.companySlug())
-                .plan(PlanName.FREE)
-                .maxUsers(1)
-                .isActive(true)
-                .build();
-
-        tenant = tenantRepository.save(tenant);
+        // DS-030: delega en la única puerta de creación FREE — hereda cupo OWNER y check de slug
+        // (antes un slug duplicado reventaba aquí con 500 por unique constraint)
+        Tenant tenant = tenantService.createFreeTenantForOwner(
+                user.getId(), request.companyName(), request.companySlug(), null);
         log.info("Tenant aprovisionado: {} ({})", tenant.getName(), tenant.getId());
-
-        UserTenant userTenant = UserTenant.builder()
-                .userId(user.getId())
-                .tenantId(tenant.getId())
-                .role(RoleName.OWNER)
-                .acceptedAt(ZonedDateTime.now())
-                .isActive(true)
-                .build();
-
-        userTenantRepository.save(userTenant);
 
         String accessToken = jwtService.generateAccessToken(user, tenant.getId(), RoleName.OWNER.name(), tenant.getPlan().name());
         String refreshToken = jwtService.generateRefreshToken(user);
         jwtService.saveRefreshToken(user, tenant.getId(), refreshToken);
 
-        auditLoginAction(user, tenant.getId(), "REGISTER_COMPLETE", httpRequest);
+        auditService.record("REGISTER_COMPLETE", tenant.getId(), user.getId(), "AUTH", null,
+                Map.of("provider", "LOCAL", "role", "OWNER", "plan", "FREE"), httpRequest);
 
         return new AuthResponse(accessToken, refreshToken, userMapper.toResponse(user), tenantMapper.toResponse(tenant));
     }
@@ -147,14 +134,15 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional
     public AuthResponse login(LoginRequest request, HttpServletRequest httpRequest) {
-        String rateLimitKey = "login:" + httpRequest.getRemoteAddr() + ":" + request.email();
+        String rateLimitKey = "login:" + ClientIpResolver.resolve(httpRequest) + ":" + request.email();
         if (!rateLimitService.isAllowed(rateLimitKey)) {
             throw new InvalidInputException(RATE_LIMIT_EXCEEDED, rateLimitService.getRemainingAttempts(rateLimitKey));
         }
 
         UserEntity user = userRepository.findByEmail(request.email()).orElse(null);
         if (user == null) {
-            auditSecurityEvent(null, null, "LOGIN_FAILED", "AUTH", httpRequest, "email=" + request.email());
+            auditService.recordFailure("LOGIN_FAILED", null, null, "AUTH", null,
+                    Map.of("provider", "LOCAL", "reason", "user_not_found", "email", request.email()), httpRequest);
             throw new AuthenticationException(INVALID_CREDENTIALS);
         }
 
@@ -172,9 +160,13 @@ public class AuthServiceImpl implements AuthService {
                     new UsernamePasswordAuthenticationToken(request.email(), request.password())
             );
         } catch (org.springframework.security.core.AuthenticationException e) {
-            auditSecurityEvent(user.getId(), null, "LOGIN_FAILED", "AUTH", httpRequest, "bad credentials");
+            auditService.recordFailure("LOGIN_FAILED", null, user.getId(), "AUTH", null,
+                    Map.of("provider", "LOCAL", "reason", "bad_credentials"), httpRequest);
             throw new AuthenticationException(INVALID_CREDENTIALS);
         }
+
+        // TM-09: el login exitoso no consume el balde (5 logins correctos no deben dar 429)
+        rateLimitService.delete(rateLimitKey);
 
         List<UserTenant> userTenants = userTenantRepository.findByUserIdAndIsActiveTrue(user.getId());
         UUID activeTenantId = userTenants.isEmpty() ? null : userTenants.get(0).getTenantId();
@@ -193,7 +185,8 @@ public class AuthServiceImpl implements AuthService {
         log.info("Usuario {} hizo login exitoso", user.getEmail());
 
         UUID tenantId = activeTenant != null ? activeTenant.getId() : null;
-        auditLoginAction(user, tenantId, "LOGIN", httpRequest);
+        auditService.record("LOGIN", tenantId, user.getId(), "AUTH", null,
+                Map.of("provider", user.getProvider().name(), "role", role, "plan", plan), httpRequest);
 
         return new AuthResponse(
                 accessToken,
@@ -231,6 +224,11 @@ public class AuthServiceImpl implements AuthService {
                     log.error("Error eliminando refresh tokens del usuario {}: {}", userId, e.getMessage());
                 }
             }
+            if (userId != null) {
+                UUID tenantId = jwtService.extractTenantId(accessToken);
+                auditService.record("LOGOUT", tenantId, userId, "AUTH", null,
+                        Map.of("sessionsRevoked", sessionsRevoked), request);
+            }
         }
 
         return new LogoutResponse(true, "Logout successful", Instant.now(), sessionsRevoked);
@@ -258,6 +256,7 @@ public class AuthServiceImpl implements AuthService {
 
         if (activeTenantId != null) {
             userTenant = userTenantRepository.findByUserIdAndTenantId(user.getId(), activeTenantId)
+                    .filter(UserTenant::getIsActive)
                     .orElse(null);
         }
 
@@ -274,6 +273,12 @@ public class AuthServiceImpl implements AuthService {
 
         String role = userTenant != null ? userTenant.getRole().name() : "VIEWER";
         Tenant activeTenant = activeTenantId != null ? tenantRepository.findById(activeTenantId).orElse(null) : null;
+
+        // Una empresa suspendida no puede renovar sesiones.
+        if (activeTenant != null && Boolean.FALSE.equals(activeTenant.getIsActive())) {
+            throw new AuthorizationException(TENANT_INACTIVE);
+        }
+
         String plan = activeTenant != null ? activeTenant.getPlan().name() : "FREE";
 
         // 4. Generar nuevos tokens
@@ -317,58 +322,5 @@ public class AuthServiceImpl implements AuthService {
                 user != null ? userMapper.toResponse(user) : null,
                 tenant != null ? tenantMapper.toResponse(tenant) : null
         );
-    }
-
-    // ==================== AUDIT HELPER ====================
-
-    private void auditLoginAction(UserEntity user, UUID tenantId, String action, jakarta.servlet.http.HttpServletRequest httpRequest) {
-        String ipAddress = extractIpAddress(httpRequest);
-        String userAgent = httpRequest.getHeader("User-Agent");
-
-        AuditLog audit = AuditLog.builder()
-                .tenantId(tenantId)
-                .userId(user.getId())
-                .action(action)
-                .resource("AUTH")
-                .ipAddress(ipAddress)
-                .userAgent(userAgent)
-                .createdAt(ZonedDateTime.now())
-                .build();
-
-        auditLogRepository.save(audit);
-        log.info("Auditoría {}: user={} ip={}", action, user.getEmail(), ipAddress);
-    }
-
-    private void auditSecurityEvent(UUID userId, UUID tenantId, String action, String resource,
-                                    jakarta.servlet.http.HttpServletRequest httpRequest, String details) {
-        try {
-            String ipAddress = httpRequest != null ? extractIpAddress(httpRequest) : null;
-            String userAgent = httpRequest != null ? httpRequest.getHeader("User-Agent") : null;
-            AuditLog audit = AuditLog.builder()
-                    .tenantId(tenantId)
-                    .userId(userId)
-                    .action(action)
-                    .resource(resource)
-                    .details(details != null ? java.util.Map.of("detail", details) : null)
-                    .ipAddress(ipAddress)
-                    .userAgent(userAgent)
-                    .createdAt(ZonedDateTime.now())
-                    .build();
-            auditLogRepository.save(audit);
-        } catch (Exception e) {
-            log.warn("No se pudo persistir evento de seguridad {}: {}", action, e.getMessage());
-        }
-    }
-
-    private String extractIpAddress(jakarta.servlet.http.HttpServletRequest request) {
-        String xForwardedFor = request.getHeader("X-Forwarded-For");
-        if (xForwardedFor != null && !xForwardedFor.isBlank()) {
-            return xForwardedFor.split(",")[0].trim();
-        }
-        String xRealIp = request.getHeader("X-Real-IP");
-        if (xRealIp != null && !xRealIp.isBlank()) {
-            return xRealIp;
-        }
-        return request.getRemoteAddr();
     }
 }

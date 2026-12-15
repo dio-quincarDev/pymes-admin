@@ -12,7 +12,7 @@ public interface VentaService {
 
     VentaResponse findById(UUID id, UUID tenantId);
 
-    VentaResponse create(VentaRequest request);
+    VentaResponse create(UUID tenantId, VentaRequest request);
 
     VentaResponse update(UUID id, UUID tenantId, VentaRequest request);
 
