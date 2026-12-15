@@ -85,9 +85,18 @@ directas; con `~/.m2` local, el árbol completo da ~196.
   `spring.cloud.gateway.server.webflux.*` (el namespace corto quedó deprecado con mapeo
   temporal) y `management.*enabled*` a `access: READ_ONLY` (Boot 3.5 ignora las viejas
   por tipo incompatible). `.trivyignore` quedó vacío.
-- **~25 npm, pendiente:** axios, vue-i18n, Quasar SSR, picomatch, form-data. La mayoría aplica
-  a SSR o al proxy de desarrollo, que este SPA/PWA no usa; el prototype pollution de axios sí
-  llega al bundle. Lote de `npm audit` pendiente.
+- **npm, cerrado por alcance (2026-12-15):** de los ~58 avisos, al bundle del PWA llegaban
+  **tres**, no uno — corregidos todos con `npm update` dentro del rango semver:
+  **axios** 1.13.6 → 1.22.0 (prototype pollution), **quasar** 2.18.6 → 2.36.0 (4 avisos;
+  2 aplican al SPA: prototype pollution en `extend()` y DOM clobbering en `openURL()`; los
+  otros 2 son SSR-only) y **vue-i18n** 11.3.0 → 11.5.0 (`@intlify` XSS en escapeParameter).
+  Verificado: `npm audit --omit=dev` 13 (1 crítica) → 6 (0 críticas), 81 tests, build PWA.
+  Los 6 restantes no llegan al cliente y quedan aceptados: `@vue/server-renderer` (SSR
+  only), nanoid/picomatch/postcss (toolchain de build), `yaml` vía vue-router (no
+  importado en runtime). El `npm audit fix` completo se probó y se revirtió: arrastra
+  vite 7→8 y el dedupe de esbuild 0.27, que rompe el paso InjectManifest del SW de
+  app-vite 2.4.1. La salida real es un refresh deliberado de la toolchain (app-vite 3.x +
+  vite 8 + esbuild 0.28), tarea propia — no un lote automático.
 
 Los fixes de JasperReports y pgjdbc se aplicaron en `07d1b41`, junto con el borrado del
 fallback `tenantId` del `IdempotencyFilter` (código fósil del flujo OAuth previo al Lab 1).
@@ -99,7 +108,10 @@ fallback `tenantId` del `IdempotencyFilter` (código fósil del flujo OAuth prev
    desincronizado provoca un 403 "Tenant ID mismatch".
 2. ~~Trivy bloqueante solo para backend, con `ignore-unfixed: true`~~ → cerrado: gate de
    backend con `.trivyignore` justificado (ver *Qué corre*), limitado a deps directas.
-3. Lote de dependencias npm.
+3. ~~Lote de dependencias npm~~ → cerrado por alcance (2026-12-15): axios + quasar + vue-i18n
+   (los tres con impacto en bundle) corregidos con `npm update` dentro del rango semver;
+   el resto clasificado dev/build/SSR-only y aceptado. Salida real: refresh de toolchain
+   (app-vite 3.x) como tarea propia.
 4. ~~Bump del parent Spring Boot en auth y gateway (PR propio)~~ → cerrado (2026-12-14):
    auth 3.5.14, gateway 3.5.14 + Cloud 2025.0.0; `.trivyignore` vacío.
 5. SCA completo: cachear `~/.m2` + `dependency:go-offline` en el job Trivy, re-baseline
