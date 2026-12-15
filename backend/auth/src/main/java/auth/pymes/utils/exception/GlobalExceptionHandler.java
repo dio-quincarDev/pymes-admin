@@ -23,6 +23,7 @@ import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -285,6 +286,21 @@ public class GlobalExceptionHandler {
         );
         
         return ResponseEntity.status(HttpStatus.CONFLICT).body(errorResponse);
+    }
+
+    // Rutas inexistentes: sin esto caían al fallback general como 500 ERR999 (Lab 3, obs 1)
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ErrorResponse> handleNoResourceFound(
+            NoResourceFoundException ex, HttpServletRequest request) {
+        log.warn("Ruta inexistente: {}", request.getRequestURI());
+
+        ErrorResponse errorResponse = new ErrorResponse(
+                CodigoError.RESOURCE_NOT_FOUND.getCodigo(),
+                CodigoError.RESOURCE_NOT_FOUND.getMensaje(),
+                request.getRequestURI()
+        );
+
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(errorResponse);
     }
 
     // ==================== FALLBACK GENERAL ====================

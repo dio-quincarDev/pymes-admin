@@ -179,6 +179,8 @@ menos los DELETE y leer la **última** entrada del XFF.
 
 1. **Ruta inexistente → 500 ERR999** en auth (`NoResourceFoundException` cae al handler
    genérico) en vez de 404. Sin fuga, ensucia logs y asusta a quien depura.
+   **Cerrada (2026-12-14)**: handler `NoResourceFoundException` en auth → 404 RSC001
+   (+ test unitario). Core ya lo hacía bien (404 RES404); auth quedó alineado.
 2. **Timeout de Redis por defecto (60 s)** — **cerrada (2026-12-14)**: `timeout: 3s` +
    `connect-timeout: 2s` en gateway y auth + regresión Testcontainers. Ver TM-08.
 3. **Rate limit del login**: cuenta logins exitosos y usa `getRemoteAddr()` (TM-09).

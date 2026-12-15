@@ -2,7 +2,32 @@
 
 > **Estado 2026-09-25:** 207 tests (138+56+12+1, 2026-09-17) · gateway 37 · core 263 (V6) · email OCI `sa-bogota-1` agnóstico `MAIL_FROM` + pipelines CD alineados — ver `docs/DAILY_REPORTS_PROJECT.md`.
 
-Este documento registra de manera cronológica el historial de decisiones técnicas, problemas resueltos y la evolución de la arquitectura del microservicio de autenticación (`auth`).
+---
+
+## 2026-12-14 — Observación Lab 3: ruta inexistente devuelve 404 en auth (antes 500 ERR999)
+
+### Contexto
+
+El threat model (TM-02, observación 1) detectó que una ruta inexistente en auth caía al
+handler genérico: `NoResourceFoundException ("No static resource ...")` → 500 ERR999 en vez
+de 404. Sin fuga de datos, pero ensucia logs y asusta a quien depura. Core ya lo manejaba
+bien (404 RES404); auth quedaba inconsistente.
+
+### Qué se hizo
+
+- `GlobalExceptionHandler`: `@ExceptionHandler(NoResourceFoundException.class)` → 404
+  `RSC001` ("The requested resource was not found"), log WARN con la ruta en vez de ERROR
+  con stacktrace.
+- Test unitario `GlobalExceptionHandlerTest.rutaInexistente_Devuelve404Rsc001`: handler
+  con `NoResourceFoundException` → 404 RSC001.
+
+### Verificación
+
+- Unit: `./mvnw test -Dtest=GlobalExceptionHandlerTest` → 12/12.
+- E2E contra el compose (imagen de auth reconstruida): `GET /api/v1/auth/ruta-que-no-existe`
+  con token válido → **404 RSC001** (antes 500 ERR999, reproducido en vivo antes del fix).
+- Nota: el ERR999 sigue existiendo legítimamente para errores inesperados reales (p. ej. el
+  timeout del rate limiter con Redis caído en TM-08) — eso es fail-correcto, no falla.
 
 ---
 
