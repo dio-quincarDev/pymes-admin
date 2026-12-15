@@ -16,7 +16,7 @@ Pieza en la arquitectura: [`docs/architecture/architecture.md`](../../docs/archi
 
 | Tecnología | Versión | Uso |
 |---|---|---|
-| Spring Boot | 3.4.3 | MVC, Security, Data JPA, Validation |
+| Spring Boot | 3.5.14 | MVC, Security, Data JPA, Validation |
 | Java | 21 | — |
 | PostgreSQL | 15 | Esquema `auth` + Flyway V1–V4 |
 | Redis | 7 | Blacklist, permisos, pending-register, rate limit |
@@ -71,7 +71,8 @@ backend/auth/src/main/java/auth/pymes/
 ├── service/impl/      # AuthServiceImpl, JwtServiceImpl, TokenBlacklistService…
 ├── domain/            # User, Tenant, UserTenant, Invitation, RefreshToken, AuditLog
 ├── repository/
-└── security/          # JwtAuthenticationFilter, OAuth2 success/failure handlers
+├── security/          # JwtAuthenticationFilter, OAuth2 success/failure handlers
+└── utils/tools/       # ClientIpResolver (CF-Connecting-IP para rate limit y audit_log)
 src/main/resources/db/migration/   # V1..V4 (schema auth)
 ```
 
@@ -95,8 +96,14 @@ flowchart LR
 - **Registro**: el usuario no existe en DB hasta verificar el correo; el pending token vive en Redis.
 - **RTR**: cada uso invalida el refresh anterior; `@Lock(PESSIMISTIC_WRITE)` serializa el
   read-check-write y el reuso dispara `deleteByUserId` en transacción `REQUIRES_NEW`.
+- **Rate limit**: 5 intentos / 15 min; el login exitoso borra el balde
+  (`RateLimitService.delete`, TM-09).
+- **IP del cliente**: `ClientIpResolver` prioriza `CF-Connecting-IP` (Cloudflare lo sobreescribe)
+  y **no lee** `X-Forwarded-For`; alimenta rate limit y `audit_log` (TM-09/TM-10).
 - **Blacklist**: clave `auth:token_blacklist:{jwt}`, TTL = vida restante del token en **ms**,
-  `fail-open` si Redis cae. Logout es global (el `jti` no se persiste → se borran todos los refresh).
+  `fail-open` si Redis cae con `timeout: 3s` / `connect-timeout: 2s` (TM-08). Logout es global
+  (el `jti` no se persiste → se borran todos los refresh).
+- **Ruta inexistente**: 404 `RSC001` (no 500 `ERR999`), vía `NoResourceFoundException`.
 - **OAuth2 Google**: `POST /auth/oauth2/intent` guarda `{name, slug}` en Redis; el success handler
   hace JIT provisioning y deja los tokens en `oauth:code:{uuid}` (TTL 2 min); el frontend los
   canjea con `POST /auth/exchange` para no exponer el JWT en la URL.
@@ -144,13 +151,16 @@ Unitarios con Mockito/H2 (`application-test.yaml`), integración con Testcontain
 `TESTCONTAINERS_RYUK_DISABLED=true` en CI. Los conteos por suite se consultan en los reportes
 `failsafe-reports` / `surefire-reports` publicados por CI, no en este archivo.
 
-Gaps conocidos: sin tests directos de `JwtAuthenticationFilter` ni `GlobalExceptionHandler`;
-cobertura HTTP parcial de `GET /tenants` paginado y `selectTenant` E2E.
+Gaps conocidos: sin tests directos de `JwtAuthenticationFilter` (`GlobalExceptionHandlerTest`
+ya cubre el handler, incluido el 404 de ruta inexistente); cobertura HTTP parcial de
+`GET /tenants` paginado y `selectTenant` E2E.
 
 ## Security / auth
 
 Detalle de decisiones y hallazgos cerrados: [`docs/GAPS.md`](../../docs/GAPS.md),
-[`security/README.md`](../../security/README.md), [`SECURITY.md`](../../SECURITY.md).
+[`security/README.md`](../../security/README.md),
+[`security/threat-model.md`](../../security/threat-model.md) (TM-08/09/10) y
+[`SECURITY.md`](../../SECURITY.md).
 
 ## Status
 
@@ -164,4 +174,4 @@ MFA / PKCE / Enterprise SSO: **Planned** (ver [Roadmap](../../docs/product/roadm
 - Estrategias propias: [`backend/auth/docs/`](./docs/README.md)
 - Operación: [`docs/guides/operations-guide.md`](../../docs/guides/operations-guide.md)
 
-**License:** Apache 2.0 — see [`LICENSE`](../../LICENSE). Última verificación: 2026-12-08.
+**License:** Apache 2.0 — see [`LICENSE`](../../LICENSE). Última verificación: 2026-12-14.

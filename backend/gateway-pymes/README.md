@@ -19,8 +19,8 @@ Arquitectura: [`docs/architecture/architecture.md`](../../docs/architecture/arch
 
 | Tecnología | Versión |
 |---|---|
-| Spring Boot | 3.3.10 |
-| Spring Cloud | 2023.0.1 |
+| Spring Boot | 3.5.14 |
+| Spring Cloud | 2025.0.0 |
 | Java | 21 |
 | WebFlux / Netty | reactivo |
 | ReactiveRedisTemplate | blacklist no bloqueante |
@@ -105,7 +105,10 @@ suplantar estos headers desde el exterior.
 | `/v3/api-docs/auth`, `/swagger-ui.html` | pública | agregador |
 
 La ruta de Core se define **antes** que la genérica de Auth para que `/api/v1/core/**` no sea
-capturada por `Path=/api/v1/**` — ver [`docs/CORE_ROUTE.md`](./docs/CORE_ROUTE.md).
+capturada por `Path=/api/v1/**` — ver [`docs/CORE_ROUTE.md`](./docs/CORE_ROUTE.md). Con Spring
+Cloud 2025 las props de gateway viven bajo `spring.cloud.gateway.server.webflux.*` (el namespace
+corto quedó deprecado). `spring.data.redis.timeout: 3s` / `connect-timeout: 2s` acotan el
+fail-open de blacklist cuando Redis cae (TM-08).
 
 Rutas públicas: `/api/v1/auth/{register,login,refresh,verify-email,resend-verification,forgot-password,reset-password,exchange,oauth2/**}`,
 `/api/v1/invitations/*/{info,register}`, `/login/**`, `/oauth2/**`, `/v3/api-docs/**`,
@@ -156,4 +159,4 @@ esquemas de auth no-Bearer.
 - Portal MkDocs (`mkdocs.yml`) · [API contract](../../docs/api/README.md) · [CI/CD](../../docs/architecture/ci-cd.md)
 - Propias: [`backend/gateway-pymes/docs/`](./docs/README.md)
 
-**License:** Apache 2.0 — see [`LICENSE`](../../LICENSE). Última verificación: 2026-12-08.
+**License:** Apache 2.0 — see [`LICENSE`](../../LICENSE). Última verificación: 2026-12-14.

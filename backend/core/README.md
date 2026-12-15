@@ -12,7 +12,7 @@ el score de salud financiera, genera reportes mensuales/trimestrales en PDF y ap
 idempotencia, validación de tenant y RBAC sobre las peticiones que llegan del gateway.
 
 **NO hace:** autenticar usuarios (eso es `auth`), validar la firma JWT en el borde (eso es el
-`gateway`), ni escribir en el esquema `auth`.
+`gateway`). Excepción: escribe la auditoría de negocio en `auth.audit_log` (TM-10, ver pipeline).
 
 Arquitectura: [`docs/architecture/architecture.md`](../../docs/architecture/architecture.md) · [CI/CD](../../docs/architecture/ci-cd.md).
 
@@ -66,7 +66,8 @@ Perfiles: `dev` (por defecto), `stg`, `prod`. `integration` se activa con
 backend/core/src/main/java/core_pymes/
 ├── common/
 │   ├── config/      # IdempotencyFilter, TenantValidationFilter, RoleHeaderFilter,
-│   │                # SecurityConfig (@EnableMethodSecurity), CacheConfig, EventConfig
+│   │                # SecurityConfig (@EnableMethodSecurity), CacheConfig, EventConfig,
+│   │                # BusinessAuditInterceptor + WebMvcConfig (auditoría de DELETEs)
 │   ├── constant/    # CorePath
 │   ├── exception/   # GlobalExceptionHandler + CodigoError
 │   ├── seed/        # SeedDataRunner (industrias + plantillas)
@@ -86,7 +87,8 @@ flowchart LR
     H["X-User-* headers del gateway"] --> I["IdempotencyFilter<br/>POST replay 6 h"]
     I --> TN["TenantValidationFilter<br/>X-Tenant-Id vs ?tenantId"]
     TN --> RH["RoleHeaderFilter<br/>X-User-Role → SecurityContext"]
-    RH --> M["Módulos de negocio"]
+    RH --> BA["BusinessAuditInterceptor<br/>DELETE 2xx → auth.audit_log"]
+    BA --> M["Módulos de negocio"]
     M --> DB[("PostgreSQL<br/>schema core")]
     DB --> AN["analytics<br/>9 motores CTE"]
     AN --> AC["accounting<br/>métricas consolidadas"]
@@ -94,7 +96,7 @@ flowchart LR
 ```
 
 `Source: backend/core/src/main/java/core_pymes/common/config/IdempotencyFilter.java`,
-`TenantValidationFilter.java`, `RoleHeaderFilter.java`
+`TenantValidationFilter.java`, `RoleHeaderFilter.java`, `BusinessAuditInterceptor.java`, `WebMvcConfig.java`
 
 - **35 endpoints WRITE** llevan `@PreAuthorize` (`hasAnyRole('OWNER','ADMIN')` o `hasRole('OWNER')`);
   CONTABLE y VIEWER solo leen.
@@ -104,6 +106,9 @@ flowchart LR
 - Eventos `AFTER_COMMIT` marcan `recompute:{metrics|analytics}:{tenantId}:{period}` en Redis;
   un `@Scheduled(fixedDelay=30s)` consolida un recomputo por tipo/tenant/periodo.
 - Solo las facturas `PAGADA` alimentan métricas y analítica.
+- **Auditoría de negocio** (TM-10): `BusinessAuditInterceptor` escribe en `auth.audit_log` cada
+  DELETE exitoso (2xx) con tenant, usuario, recurso e IP de `CF-Connecting-IP`. Best-effort y
+  write cross-schema sin migración (`shortcut` documentado en el propio archivo).
 
 ## API
 
@@ -135,8 +140,9 @@ CI, no en este archivo.
 ## Security / auth
 
 Confía en los headers internos del gateway; el spec de Core no declara esquema de seguridad
-propio. Ver [`docs/api/README.md`](../../docs/api/README.md), [`docs/GAPS.md`](../../docs/GAPS.md)
-y [`security/audit-tenant-isolation.md`](../../security/audit-tenant-isolation.md).
+propio. Ver [`docs/api/README.md`](../../docs/api/README.md), [`docs/GAPS.md`](../../docs/GAPS.md),
+[`security/audit-tenant-isolation.md`](../../security/audit-tenant-isolation.md) y
+[`security/threat-model.md`](../../security/threat-model.md) (TM-10: auditoría de DELETEs).
 
 ## Status
 
@@ -149,4 +155,4 @@ XLSX del reporte y `PUT/PATCH` de onboarding: **Planned** (ver [Roadmap](../../d
 - [Arquitectura completa](./docs/CORE.md) · [Analítica](./docs/ANALYTICS.md) · [Motor de costos](./docs/COSTOS_ENGINE.md)
 - Portal MkDocs (`mkdocs.yml`) · [API contract](../../docs/api/README.md) · [CI/CD](../../docs/architecture/ci-cd.md)
 
-**License:** Apache 2.0 — see [`LICENSE`](../../LICENSE). Última verificación: 2026-12-08.
+**License:** Apache 2.0 — see [`LICENSE`](../../LICENSE). Última verificación: 2026-12-14.

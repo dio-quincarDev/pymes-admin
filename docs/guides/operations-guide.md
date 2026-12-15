@@ -3,7 +3,7 @@
 > Para desplegar, monitorear y recuperar el servicio. Antes de tocar secretos o
 > workflows, lee la [guía de administración](admin-guide.md).
 > **Entorno activo: staging (`develop`)**. Producción es Planned.
-> Última verificación: 2026-12-08.
+> Última verificación: 2026-12-14.
 
 ## Puertos y red
 
@@ -15,6 +15,8 @@
 | Frontend | 9200 | No |
 | PostgreSQL | 5432 | No |
 | Redis | 6379 | No |
+| VictoriaMetrics | 8428 | No — bind `127.0.0.1` (TM-06) |
+| Grafana | 3001 | No — bind `127.0.0.1` (TM-06) |
 
 Las redes Docker son `proxy-caddy-network` (externa) y `pymes-internal-network`.
 El borde HTTP/TLS **se configura fuera de este repo** (no hay Caddyfile versionado):

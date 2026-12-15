@@ -1,6 +1,6 @@
 # Arquitectura
 
-> **Estado:** Implemented · **Última verificación:** 2026-12-08 · Fuente de verdad: el código.
+> **Estado:** Implemented · **Última verificación:** 2026-12-14 · Fuente de verdad: el código.
 > **Entorno activo: staging (`develop`)**; producción es Planned (ver [CI/CD](ci-cd.md)).
 > Esta página es el mapa canonical. El detalle vive en los documentos enlazados — no se copia aquí.
 
@@ -17,10 +17,10 @@ alertas accionables. Un solo despliegue Docker por entorno.
 | Componente | Tecnología | Puerto | Responsabilidad |
 |------------|-----------|--------|-----------------|
 | Frontend | Quasar 2 / Vue 3, PWA, routing `hash` | 9200 | UI del negocio; workbox + caché offline |
-| Gateway | Spring Cloud Gateway (WebFlux) · Boot 3.3.10 / Cloud 2023.0.1 | 8080 | Valida JWT, consulta blacklist Redis, inyecta headers de identidad, agrega Swagger de Auth |
-| Auth | Spring Boot MVC 3.4.3 | 8081 | OAuth2 (local + Google), JWT + rotación de refresh, RBAC, invitaciones, correo |
+| Gateway | Spring Cloud Gateway (WebFlux) · Boot 3.5.14 / Cloud 2025.0.0 | 8080 | Valida JWT, consulta blacklist Redis, inyecta headers de identidad, agrega Swagger de Auth |
+| Auth | Spring Boot MVC 3.5.14 | 8081 | OAuth2 (local + Google), JWT + rotación de refresh, RBAC, invitaciones, correo |
 | Core | Spring Boot MVC 3.5.14 | 8082 | Módulos de negocio, motores analíticos, reportes PDF, idempotencia, checks de tenant/rol |
-| PostgreSQL | 15, una instancia `pymes_db` | 5432 | Dos esquemas aislados: `auth` y `core` |
+| PostgreSQL | 15, una instancia `pymes_db` | 5432 | Dos esquemas con Flyway independiente: `auth` y `core`; Core escribe en `auth.audit_log` (TM-10) |
 | Redis | 7 | 6379 | Blacklist de tokens, permisos, caché analítica, debounce de recomputo |
 
 **El gateway es WebFlux; Auth y Core son MVC (servlet). No mezclar sus starters.**
@@ -41,7 +41,8 @@ flowchart LR
     class PG,PG2,RD data
 ```
 
-> PostgreSQL es **una sola instancia** (`pymes_db`); los dos bloques son esquemas aislados.
+> PostgreSQL es **una sola instancia** (`pymes_db`); los dos bloques son esquemas con
+> migraciones independientes (único cruce: `core` → `auth.audit_log`, TM-10).
 
 [Versión SVG del mismo diagrama](architecture.svg) · `Source: README.md`, `AGENTS.md`, `docker-compose.yml`
 

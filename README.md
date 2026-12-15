@@ -4,7 +4,7 @@
 
 ![Quasar](https://img.shields.io/badge/Quasar-2.16-16B5CA?style=flat-square&logo=quasar&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3.5-42B883?style=flat-square&logo=vue.js&logoColor=white)
-![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.3.10%20%2F%203.4.3%20%2F%203.5.14-6DB33F?style=flat-square&logo=springboot&logoColor=white)
+![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.5.14-6DB33F?style=flat-square&logo=springboot&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15-336791?style=flat-square&logo=postgresql&logoColor=white)
 ![Redis](https://img.shields.io/badge/Redis-7-DC382D?style=flat-square&logo=redis&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-multi--arch-2496ED?style=flat-square&logo=docker&logoColor=white)
@@ -59,7 +59,8 @@ Signals wired in `AnalyticsService`. If you see one, act.
 | Data | One PostgreSQL 15 `pymes_db` with schemas `auth` / `core` + Redis 7 (blacklist, permissions, analytics cache) | 5432 / 6379 |
 
 Gateway forwards `/api/v1/auth/**` to Auth and `/api/v1/core/**` to Core. Auth and Core share the
-same database instance but never touch each other's schema. See
+same database instance, each migrating only its own schema (Flyway). Exception: Core writes
+business DELETE audits to `auth.audit_log` (TM-10). See
 [`docs/strategies/DB_STRATEGY.md`](docs/strategies/DB_STRATEGY.md), the
 [API contract](docs/api/README.md) and `AGENTS.md` (reglas para agentes, fuera del portal).
 
@@ -82,6 +83,7 @@ Per service: [`backend/auth/README.md`](backend/auth/README.md) ·
 - **Redes:** `proxy-caddy-network` (externa) y `pymes-internal-network`. Los puertos de los
   servicios no se publican al exterior; el borde HTTP/TLS se configura **fuera de este repo**
   (no hay Caddyfile versionado) — ver [INFRA_STRATEGY](docs/strategies/INFRA_STRATEGY.md).
+  Monitoreo: Grafana (`:3001`) y VictoriaMetrics (`:8428`) hacen bind a `127.0.0.1` (TM-06).
 - **Memoria:** cada backend corre con
   `JAVA_OPTS=-Xmx384m -Xms256m -XX:MaxMetaspaceSize=128m -XX:MaxDirectMemorySize=128m -XX:+ExitOnOutOfMemoryError -XX:+UseG1GC`
   (Core usa `MaxMetaspaceSize=256m`). Healthchecks de 10–15 s definidos en Compose.
