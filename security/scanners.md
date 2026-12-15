@@ -103,9 +103,8 @@ fallback `tenantId` del `IdempotencyFilter` (código fósil del flujo OAuth prev
 
 ### Pendientes que salieron de la línea base
 
-1. Quitar `?tenantId=` de los tres POST del frontend (`factura.service.ts`,
-   `prestamo.service.ts`, `producto.service.ts`): el backend ya lo ignora, pero un store
-   desincronizado provoca un 403 "Tenant ID mismatch".
+1. ~~Quitar `?tenantId=` de los tres POST del frontend~~ → cerrado (#136): ya no se manda
+   `tenantId` en `factura.service.ts`, `prestamo.service.ts` ni `producto.service.ts`.
 2. ~~Trivy bloqueante solo para backend, con `ignore-unfixed: true`~~ → cerrado: gate de
    backend con `.trivyignore` justificado (ver *Qué corre*), limitado a deps directas.
 3. ~~Lote de dependencias npm~~ → cerrado por alcance (2026-12-15): axios + quasar + vue-i18n
