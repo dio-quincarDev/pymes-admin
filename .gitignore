@@ -71,6 +71,9 @@ e2e/.auth/
 # Documentos locales
 Auditoria-PYMEQ-2026-10-31.pdf
 
+# Screenshots de análisis (locales)
+Screenshot_*.png
+
 # Security audit (tokens de laboratorio, local-only)
 .security-env
 
