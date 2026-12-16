@@ -161,7 +161,7 @@ en `MainLayout.vue`, keys `pymeq_tour_seen/active/step` y `pymeq_hint_seen`.
 `GET /api/v1/core/analytics` expone **9 motores CTE** (ABC de gastos, precios/tendencias,
 márgenes, costo operativo, proyección, alertas, gasto vs ingreso, 3 de proveedores y salud
 financiera 0-100). Seis quedan bajo demanda en `q-expansion-item`; el score y las alertas son
-vitales en el dashboard. Utils `invoiceMath.ts` replican el desglose Sin/Con ITBMS del backend.
+vitales en el dashboard. Utils `invoiceMath.ts` replican el desglose del backend; el pie del diálogo y el detalle muestran el recibo `Subtotal + ITBMS − Descuento = Total`.
 
 ## Testing
 

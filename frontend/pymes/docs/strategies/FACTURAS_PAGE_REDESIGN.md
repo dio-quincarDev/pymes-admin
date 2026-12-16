@@ -139,7 +139,7 @@ Se reemplaza la sección del bucle `v-for="group in monthGroups"` por:
 
 ### 3.3 Preservación Total
 Se conservan intactos en el mismo archivo:
-- Modal y formulario de creación/edición de facturas y gastos operativos (`InvoiceItemCard`, conversiones, impuestos ITBMS, sueltos).
+- Modal y formulario de creación/edición de facturas y gastos operativos (`InvoiceItemCard`, conversiones, impuestos ITBMS, sueltos). Pie sticky en formato recibo: Subtotal / ITBMS / Descuento / Total (filas apiladas, sin wrap en móvil).
 - `InvoiceDetailDialog`.
 - Diálogos de confirmación de pago y eliminación/anulación.
 - Atajos de teclado (`Ctrl+N`, `Ctrl+S`).

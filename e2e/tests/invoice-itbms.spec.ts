@@ -48,9 +48,8 @@ test('invoice dialog applies ITBMS 0/7/10 per item and sends each rate upstream'
   await fillItem(page, 2, 1, 100, 10);
 
   const rows: Locator[] = await page.locator('.invoice-dialog__breakdown-row').all();
-  await expect(rows[0]).toContainText('$100.00'); // Sin ITBMS: 2×50 exento
-  await expect(rows[1]).toContainText('$200.00'); // Con ITBMS: 100 + 100
-  await expect(rows[2]).toContainText('$17.00'); // ITBMS: 7 + 10
+  await expect(rows[0]).toContainText('$300.00'); // Subtotal: 2×50 + 100 + 100
+  await expect(rows[1]).toContainText('$17.00'); // ITBMS: 7 + 10
   await expect(page.locator('.invoice-dialog__total-val')).toContainText('$317.00');
 
   await page.getByRole('button', { name: 'Guardar' }).click();

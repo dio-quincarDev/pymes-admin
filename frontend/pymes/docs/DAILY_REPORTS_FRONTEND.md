@@ -3455,3 +3455,25 @@ AGENTS.md
 - E2e oauth2-callback: passed
 
 **Estado:** ✅ COMPLETADO
+
+## 2026-12-15 — Facturas: totales en formato recibo (Subtotal · ITBMS · Descuento · Total)
+
+**Contexto:** User reportó el pie de totales del diálogo confuso (screenshot móvil): el rediseño #104 metió `Sin ITBMS · Con ITBMS · ITBMS` en una línea con wrap — en teléfono se partía tras "Con ITBMS" y la suma no se leía. Además, hallazgo del análisis: el refactor de ITBMS (#75) dejó de restar `descuentoGlobal` en `computedTotal`, mientras el backend `netTotal` sí lo resta — el pie y el total guardado no coincidían con descuento activo.
+
+**Fixes:**
+- Pie sticky y `InvoiceDetailDialog` en filas apiladas `Subtotal / ITBMS / Descuento (solo si >0) / Total` — cada renglón es su propia fila, a prueba del wrap móvil.
+- `calcBreakdown` devuelve `subtotal` en centavos enteros: `subtotal + itbms == total` exacto.
+- `computedTotal` vuelve a restar el descuento como el backend (`netTotal`).
+- e2e `invoice-itbms` actualizado (2 filas: Subtotal $300 / ITBMS $17); test nuevo `invoiceMath.spec.ts`.
+
+**Validación:** lint 0 · vitest 83/83 · build PWA OK.
+
+**Archivos modificados:**
+- `frontend/pymes/src/modules/core/utils/invoiceMath.ts`
+- `frontend/pymes/src/modules/core/pages/FacturasPage.vue`
+- `frontend/pymes/src/modules/core/components/facturas/InvoiceDetailDialog.vue`
+- `frontend/pymes/src/modules/core/utils/__tests__/invoiceMath.spec.ts` (nuevo)
+- `e2e/tests/invoice-itbms.spec.ts`
+- `frontend/pymes/README.md` + `docs/strategies/FACTURAS_PAGE_REDESIGN.md`
+
+**Estado:** ✅ COMPLETADO

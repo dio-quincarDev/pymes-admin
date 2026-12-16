@@ -28,11 +28,15 @@ export function calcBreakdown(items: { cantidad: number | null; valor: number | 
       itbms += calcItbms(neto, tasa)
     }
   }
-  // avoid floating noise — round intermediates already to 2, sum then round
+  // integer cents so the receipt always sums: subtotal + itbms == total
+  const ex = Math.round(exento * 100)
+  const gr = Math.round(gravado * 100)
+  const it = Math.round(itbms * 100)
   return {
-    exento: Math.round(exento * 100) / 100,
-    gravado: Math.round(gravado * 100) / 100,
-    itbms: Math.round(itbms * 100) / 100,
-    total: Math.round((exento + gravado + itbms) * 100) / 100,
+    exento: ex / 100,
+    gravado: gr / 100,
+    itbms: it / 100,
+    subtotal: (ex + gr) / 100,
+    total: (ex + gr + it) / 100,
   }
 }

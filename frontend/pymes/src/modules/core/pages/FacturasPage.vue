@@ -343,7 +343,8 @@ function removeItem(i: number) {
 const computedTotal = computed(() => {
   if (form.value.tipo === 'GASTO_OPERATIVO') return form.value.total || 0;
   // ponytail: derived — single source form.items, no watcher-assigned ref (reactivity.md)
-  return calcBreakdown(form.value.items).total;
+  // backend netTotal: (subtotal+itbms) − descuentoGlobal — el descuento global siempre resta del total
+  return Math.round((calcBreakdown(form.value.items).total - (form.value.descuentoGlobal || 0)) * 100) / 100;
 });
 
 const computedBreakdown = computed(() => calcBreakdown(form.value.items));
@@ -1224,11 +1225,9 @@ function handleKeydown(e: KeyboardEvent) {
             class="invoice-dialog__totals-bar"
           >
             <div v-if="form.items.length" class="invoice-dialog__breakdown">
-              <span>Sin ITBMS {{ formatCurrency(computedBreakdown.exento) }}</span>
-              <span class="sep">·</span>
-              <span>Con ITBMS {{ formatCurrency(computedBreakdown.gravado) }}</span>
-              <span class="sep">·</span>
-              <span class="itbms">ITBMS {{ formatCurrency(computedBreakdown.itbms) }}</span>
+              <div class="invoice-dialog__breakdown-row"><span>Subtotal</span><span>{{ formatCurrency(computedBreakdown.subtotal) }}</span></div>
+              <div class="invoice-dialog__breakdown-row invoice-dialog__breakdown-row--itbms"><span>ITBMS</span><span>{{ formatCurrency(computedBreakdown.itbms) }}</span></div>
+              <div v-if="form.descuentoGlobal" class="invoice-dialog__breakdown-row"><span>Descuento</span><span>-{{ formatCurrency(form.descuentoGlobal) }}</span></div>
             </div>
             <div class="invoice-dialog__total">
               <span class="invoice-dialog__total-label">Total</span>
@@ -1492,20 +1491,23 @@ function handleKeydown(e: KeyboardEvent) {
 
 .invoice-dialog__totals-bar .invoice-dialog__breakdown {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
   font-family: var(--pq-font-utility);
   font-variant-numeric: tabular-nums;
   font-size: 0.75rem;
   color: var(--pq-text-muted);
-  flex-wrap: wrap;
 }
 
-.invoice-dialog__totals-bar .invoice-dialog__breakdown .sep {
-  opacity: 0.4;
+.invoice-dialog__totals-bar .invoice-dialog__breakdown-row {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  min-width: 160px;
 }
 
-.invoice-dialog__totals-bar .invoice-dialog__breakdown .itbms {
+.invoice-dialog__totals-bar .invoice-dialog__breakdown-row--itbms {
   font-weight: 600;
   color: var(--pq-accent);
 }
