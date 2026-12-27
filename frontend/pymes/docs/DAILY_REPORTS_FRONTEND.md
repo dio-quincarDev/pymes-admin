@@ -3477,3 +3477,29 @@ AGENTS.md
 - `frontend/pymes/README.md` + `docs/strategies/FACTURAS_PAGE_REDESIGN.md`
 
 **Estado:** ✅ COMPLETADO
+
+---
+
+## 2026-12-27 — Fix bucle TNT008/TNT003 en callback OAuth2 + Metaspace auth/gateway
+
+**Contexto:** Usuario reportó "tu empresa ya está registrada" tras intentar crear empresa con Google en staging y no lograr entrar al tenant. Investigación en DB y logs de `pymes-auth-service` reveló dos causas encadenadas:
+
+1. **Infra:** el auth service moría con `OutOfMemoryError: Metaspace` justo después de crear el tenant `JD Market` para `drawde27@hotmail.com` (26-dic 14:21). El tenant sí se creó y commiteó, pero el proceso murió antes del redirect → el usuario nunca recibió tokens. Al reintentar, el backend respondía `TNT008` (máximo 1 empresa FREE). Causa directa: `-XX:MaxMetaspaceSize=128m` en auth y gateway (core ya usa 256m). El contenedor acumula 10 OOM de Metaspace desde diciembre.
+
+2. **Frontend:** `AuthCallback.vue` no limpiaba `pymeq_pending_tenant` al volver con error (`TNT003`/`TNT008`). `LoginPage.loginWithSocial` veía ese `pendingTenant` stale y reintenta el registro con el mismo slug → bucle infinito sin dejar entrar al tenant existente (`JD Market`, rol OWNER, activo).
+
+**Fixes:**
+- `AuthCallback.vue`: `authStore.clearPendingTenant()` al **inicio** de `onMounted`, antes del check de `error`. El backend ya consumió o rechazó el intent; no debe quedar pegado.
+- `backend/auth/Dockerfile` y `docker-compose.yml` (auth `:95`, gateway `:48`): `-XX:MaxMetaspaceSize=256m` (igual que core; entra en `mem_limit: 896m`).
+
+**Validación:** `npx eslint` 0 · `npx vue-tsc --noEmit` 0 · e2e `oauth2-callback.spec.ts` (caso nuevo: error TNT008 limpia `pymeq_pending_tenant`).
+
+**Archivos modificados:**
+- `frontend/pymes/src/modules/auth/pages/AuthCallback.vue` (+4)
+- `e2e/tests/oauth2-callback.spec.ts` (+13, caso nuevo)
+- `backend/auth/Dockerfile` (128m → 256m)
+- `docker-compose.yml` (128m → 256m, auth y gateway)
+
+**Desbloqueo inmediato sin deploy:** `localStorage.removeItem('pymeq_pending_tenant'); location.hash = '#/login'; location.reload();` → "Continuar con Google" entra a `JD Market`.
+
+**Estado:** ✅ APLICADO (pendiente redeploy de staging para que el Metaspace surta efecto)

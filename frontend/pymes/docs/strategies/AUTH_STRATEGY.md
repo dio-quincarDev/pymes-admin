@@ -64,9 +64,10 @@ Requiere `Authorization: Bearer <accessToken>`. Backend añade el token a la bla
 4. Auth Service recibe callback → emite código de un solo uso
 5. Frontend (AuthCallback.vue) recibe: /#/auth/callback?code=xxx
 6. Frontend: POST /api/v1/auth/exchange { code } → recibe { accessToken, refreshToken }
-7. Limpia ?code= de la URL (replaceState)
-8. Si tenantId existe → check onboarding → dashboard (o /onboarding si no completado)
-9. Si tenantId no existe → dashboard directo (sin workspace)
+7. **`authStore.clearPendingTenant()` al inicio del callback** — el backend ya consumió o rechazó el intent; si queda un `pendingTenant` viejo, el siguiente click de Google en `/login` reintenta el registro con el mismo slug → bucle de `TNT003`/`TNT008`.
+8. Limpia ?code= de la URL (replaceState)
+9. Si tenantId existe → check onboarding → dashboard (o /onboarding si no completado)
+10. Si tenantId no existe → dashboard directo (sin workspace)
 ```
 
 > JWT nunca aparece en la URL. El `?code=` es de un solo uso y expira en segundos.

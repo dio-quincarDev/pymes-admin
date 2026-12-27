@@ -21,3 +21,16 @@ test('OAuth2 callback exchanges the code and lands on dashboard with tenantId', 
   expect(await page.evaluate(() => localStorage.getItem('pymeq_refresh_token'))).toBe('refresh-oauth-access');
   expect(auth.exchangeCode()).toBe('e2e-oauth-code');
 });
+
+test('callback con error TNT008 limpia pymeq_pending_tenant y muestra la tarjeta', async ({ page }: { page: Page }) => {
+  // pendingTenant stale del intento previo: al volver con error debe borrarse
+  // para que el siguiente click de Google en /login no reintente el registro.
+  await page.evaluate(() => localStorage.setItem('pymeq_pending_tenant', JSON.stringify({ name: 'JD Market', slug: 'jd-market' })));
+
+  await page.goto('/#/auth/callback?error=TNT008');
+
+  await expect(page.getByText('Ya tenés una empresa en el plan FREE')).toBeVisible();
+  await expect(
+    page.evaluate(() => localStorage.getItem('pymeq_pending_tenant'))
+  ).resolves.toBeNull();
+});

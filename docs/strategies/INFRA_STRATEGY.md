@@ -67,8 +67,8 @@ Spring Boot sin limites explicitos consume RAM agresivamente.
 > se calculaba sobre la RAM del host. Se eliminó ese porcentaje.
 
 ```yaml
-# docker-compose.yml — environment de auth-service y gateway
-JAVA_OPTS: -Xmx384m -Xms256m -XX:MaxMetaspaceSize=128m -XX:MaxDirectMemorySize=128m -XX:+ExitOnOutOfMemoryError -XX:+UseG1GC
+# docker-compose.yml — environment de auth-service y gateway (2026-12-27: 128m → 256m tras OOM de Metaspace en auth)
+JAVA_OPTS: -Xmx384m -Xms256m -XX:MaxMetaspaceSize=256m -XX:MaxDirectMemorySize=128m -XX:+ExitOnOutOfMemoryError -XX:+UseG1GC
 
 # core-service (JasperReports compila JRXML en runtime con ECJ)
 JAVA_OPTS: -Xmx384m -Xms256m -XX:MaxMetaspaceSize=256m -XX:MaxDirectMemorySize=128m -XX:+ExitOnOutOfMemoryError -XX:+UseG1GC
@@ -76,7 +76,7 @@ JAVA_OPTS: -Xmx384m -Xms256m -XX:MaxMetaspaceSize=256m -XX:MaxDirectMemorySize=1
 
 - `-Xmx384m` — maximo heap
 - `-Xms256m` — heap inicial
-- `-XX:MaxMetaspaceSize=128m` (`256m` en `core`) — limite de metadatos
+- `-XX:MaxMetaspaceSize=256m` (auth, gateway y core) — limite de metadatos; auth subió de 128m a 256m tras OOM repetido
 - `-XX:+UseG1GC` — GC eficiente en memoria
 
 ---

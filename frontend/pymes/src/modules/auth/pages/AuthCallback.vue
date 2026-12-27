@@ -79,6 +79,10 @@ const rotateMessage = setInterval(() => {
 }, 2000);
 
 onMounted(async () => {
+  // El backend ya consumió o rechazó el intent; si queda un pendingTenant viejo
+  // hace que LoginPage reintente el registro con el mismo slug → bucle de TNT003/TNT008.
+  authStore.clearPendingTenant();
+
   // ponytail: whitelabel duplicate tenant / FREE-plan limit (DS-030) — check before stripping hash query
   const errorCode = (route.query.error as string) || new URLSearchParams(window.location.hash.split('?')[1] || '').get('error');
   if (errorCode === 'TNT003' || errorCode === 'TNT008') {
