@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -53,7 +53,7 @@
       
     
     
-    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -3192,8 +3192,8 @@ Dockerfile. Antes el valor de <code>docker-compose.yml</code> era letra muerta: 
 leía <code>JAVA_TOOL_OPTIONS</code> (<code>MaxRAMPercentage=75</code>) y, sin <code>mem_limit</code>, ese 75%
 se calculaba sobre la RAM del host. Se eliminó ese porcentaje.</p>
 </blockquote>
-<div class="highlight"><pre><span></span><code><span class="c1"># docker-compose.yml — environment de auth-service y gateway</span>
-<span class="nt">JAVA_OPTS</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">-Xmx384m -Xms256m -XX:MaxMetaspaceSize=128m -XX:MaxDirectMemorySize=128m -XX:+ExitOnOutOfMemoryError -XX:+UseG1GC</span>
+<div class="highlight"><pre><span></span><code><span class="c1"># docker-compose.yml — environment de auth-service y gateway (2026-12-27: 128m → 256m tras OOM de Metaspace en auth)</span>
+<span class="nt">JAVA_OPTS</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">-Xmx384m -Xms256m -XX:MaxMetaspaceSize=256m -XX:MaxDirectMemorySize=128m -XX:+ExitOnOutOfMemoryError -XX:+UseG1GC</span>
 
 <span class="c1"># core-service (JasperReports compila JRXML en runtime con ECJ)</span>
 <span class="nt">JAVA_OPTS</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">-Xmx384m -Xms256m -XX:MaxMetaspaceSize=256m -XX:MaxDirectMemorySize=128m -XX:+ExitOnOutOfMemoryError -XX:+UseG1GC</span>
@@ -3201,7 +3201,7 @@ se calculaba sobre la RAM del host. Se eliminó ese porcentaje.</p>
 <ul>
 <li><code>-Xmx384m</code> — maximo heap</li>
 <li><code>-Xms256m</code> — heap inicial</li>
-<li><code>-XX:MaxMetaspaceSize=128m</code> (<code>256m</code> en <code>core</code>) — limite de metadatos</li>
+<li><code>-XX:MaxMetaspaceSize=256m</code> (auth, gateway y core) — limite de metadatos; auth subió de 128m a 256m tras OOM repetido</li>
 <li><code>-XX:+UseG1GC</code> — GC eficiente en memoria</li>
 </ul>
 <hr />

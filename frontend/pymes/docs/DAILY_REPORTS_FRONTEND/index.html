@@ -19,7 +19,7 @@
       
       
       <link rel="icon" href="../../../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -49,7 +49,7 @@
       
     
     
-    <script>__md_scope=new URL("../../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../../../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -6610,6 +6610,28 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#2026-12-15-facturas-totales-en-formato-recibo-subtotal-itbms-descuento-total" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-15 — Facturas: totales en formato recibo (Subtotal · ITBMS · Descuento · Total)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2026-12-27-fix-bucle-tnt008tnt003-en-callback-oauth2-metaspace-authgateway" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2026-12-27 — Fix bucle TNT008/TNT003 en callback OAuth2 + Metaspace auth/gateway
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -9880,6 +9902,44 @@ AGENTS.md
 <li>E2e oauth2-callback: passed</li>
 </ul>
 <p><strong>Estado:</strong> ✅ COMPLETADO</p>
+<h2 id="2026-12-15-facturas-totales-en-formato-recibo-subtotal-itbms-descuento-total">2026-12-15 — Facturas: totales en formato recibo (Subtotal · ITBMS · Descuento · Total)<a class="headerlink" href="#2026-12-15-facturas-totales-en-formato-recibo-subtotal-itbms-descuento-total" title="Permanent link">&para;</a></h2>
+<p><strong>Contexto:</strong> User reportó el pie de totales del diálogo confuso (screenshot móvil): el rediseño #104 metió <code>Sin ITBMS · Con ITBMS · ITBMS</code> en una línea con wrap — en teléfono se partía tras "Con ITBMS" y la suma no se leía. Además, hallazgo del análisis: el refactor de ITBMS (#75) dejó de restar <code>descuentoGlobal</code> en <code>computedTotal</code>, mientras el backend <code>netTotal</code> sí lo resta — el pie y el total guardado no coincidían con descuento activo.</p>
+<p><strong>Fixes:</strong>
+- Pie sticky y <code>InvoiceDetailDialog</code> en filas apiladas <code>Subtotal / ITBMS / Descuento (solo si &gt;0) / Total</code> — cada renglón es su propia fila, a prueba del wrap móvil.
+- <code>calcBreakdown</code> devuelve <code>subtotal</code> en centavos enteros: <code>subtotal + itbms == total</code> exacto.
+- <code>computedTotal</code> vuelve a restar el descuento como el backend (<code>netTotal</code>).
+- e2e <code>invoice-itbms</code> actualizado (2 filas: Subtotal $300 / ITBMS $17); test nuevo <code>invoiceMath.spec.ts</code>.</p>
+<p><strong>Validación:</strong> lint 0 · vitest 83/83 · build PWA OK.</p>
+<p><strong>Archivos modificados:</strong>
+- <code>frontend/pymes/src/modules/core/utils/invoiceMath.ts</code>
+- <code>frontend/pymes/src/modules/core/pages/FacturasPage.vue</code>
+- <code>frontend/pymes/src/modules/core/components/facturas/InvoiceDetailDialog.vue</code>
+- <code>frontend/pymes/src/modules/core/utils/__tests__/invoiceMath.spec.ts</code> (nuevo)
+- <code>e2e/tests/invoice-itbms.spec.ts</code>
+- <code>frontend/pymes/README.md</code> + <code>docs/strategies/FACTURAS_PAGE_REDESIGN.md</code></p>
+<p><strong>Estado:</strong> ✅ COMPLETADO</p>
+<hr />
+<h2 id="2026-12-27-fix-bucle-tnt008tnt003-en-callback-oauth2-metaspace-authgateway">2026-12-27 — Fix bucle TNT008/TNT003 en callback OAuth2 + Metaspace auth/gateway<a class="headerlink" href="#2026-12-27-fix-bucle-tnt008tnt003-en-callback-oauth2-metaspace-authgateway" title="Permanent link">&para;</a></h2>
+<p><strong>Contexto:</strong> Usuario reportó "tu empresa ya está registrada" tras intentar crear empresa con Google en staging y no lograr entrar al tenant. Investigación en DB y logs de <code>pymes-auth-service</code> reveló dos causas encadenadas:</p>
+<ol>
+<li>
+<p><strong>Infra:</strong> el auth service moría con <code>OutOfMemoryError: Metaspace</code> justo después de crear el tenant <code>JD Market</code> para <code>drawde27@hotmail.com</code> (26-dic 14:21). El tenant sí se creó y commiteó, pero el proceso murió antes del redirect → el usuario nunca recibió tokens. Al reintentar, el backend respondía <code>TNT008</code> (máximo 1 empresa FREE). Causa directa: <code>-XX:MaxMetaspaceSize=128m</code> en auth y gateway (core ya usa 256m). El contenedor acumula 10 OOM de Metaspace desde diciembre.</p>
+</li>
+<li>
+<p><strong>Frontend:</strong> <code>AuthCallback.vue</code> no limpiaba <code>pymeq_pending_tenant</code> al volver con error (<code>TNT003</code>/<code>TNT008</code>). <code>LoginPage.loginWithSocial</code> veía ese <code>pendingTenant</code> stale y reintenta el registro con el mismo slug → bucle infinito sin dejar entrar al tenant existente (<code>JD Market</code>, rol OWNER, activo).</p>
+</li>
+</ol>
+<p><strong>Fixes:</strong>
+- <code>AuthCallback.vue</code>: <code>authStore.clearPendingTenant()</code> al <strong>inicio</strong> de <code>onMounted</code>, antes del check de <code>error</code>. El backend ya consumió o rechazó el intent; no debe quedar pegado.
+- <code>backend/auth/Dockerfile</code> y <code>docker-compose.yml</code> (auth <code>:95</code>, gateway <code>:48</code>): <code>-XX:MaxMetaspaceSize=256m</code> (igual que core; entra en <code>mem_limit: 896m</code>).</p>
+<p><strong>Validación:</strong> <code>npx eslint</code> 0 · <code>npx vue-tsc --noEmit</code> 0 · e2e <code>oauth2-callback.spec.ts</code> (caso nuevo: error TNT008 limpia <code>pymeq_pending_tenant</code>).</p>
+<p><strong>Archivos modificados:</strong>
+- <code>frontend/pymes/src/modules/auth/pages/AuthCallback.vue</code> (+4)
+- <code>e2e/tests/oauth2-callback.spec.ts</code> (+13, caso nuevo)
+- <code>backend/auth/Dockerfile</code> (128m → 256m)
+- <code>docker-compose.yml</code> (128m → 256m, auth y gateway)</p>
+<p><strong>Desbloqueo inmediato sin deploy:</strong> <code>localStorage.removeItem('pymeq_pending_tenant'); location.hash = '#/login'; location.reload();</code> → "Continuar con Google" entra a <code>JD Market</code>.</p>
+<p><strong>Estado:</strong> ✅ APLICADO (pendiente redeploy de staging para que el Metaspace surta efecto)</p>
 
 
 

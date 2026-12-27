@@ -19,7 +19,7 @@
       
       
       <link rel="icon" href="../../../../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -49,7 +49,7 @@
       
     
     
-    <script>__md_scope=new URL("../../../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../../../../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -2592,7 +2592,7 @@
    - Si <code>displayedInvoices.length === 0</code>, muestra <code>EmptyState</code> indicando que no hay facturas con ese filtro o mes.</p>
 <h3 id="33-preservacion-total">3.3 Preservación Total<a class="headerlink" href="#33-preservacion-total" title="Permanent link">&para;</a></h3>
 <p>Se conservan intactos en el mismo archivo:
-- Modal y formulario de creación/edición de facturas y gastos operativos (<code>InvoiceItemCard</code>, conversiones, impuestos ITBMS, sueltos).
+- Modal y formulario de creación/edición de facturas y gastos operativos (<code>InvoiceItemCard</code>, conversiones, impuestos ITBMS, sueltos). Pie sticky en formato recibo: Subtotal / ITBMS / Descuento / Total (filas apiladas, sin wrap en móvil).
 - <code>InvoiceDetailDialog</code>.
 - Diálogos de confirmación de pago y eliminación/anulación.
 - Atajos de teclado (<code>Ctrl+N</code>, <code>Ctrl+S</code>).</p>

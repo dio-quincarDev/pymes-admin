@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -53,7 +53,7 @@
       
     
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -3009,7 +3009,7 @@ en <code>MainLayout.vue</code>, keys <code>pymeq_tour_seen/active/step</code> y 
 <p><code>GET /api/v1/core/analytics</code> expone <strong>9 motores CTE</strong> (ABC de gastos, precios/tendencias,
 márgenes, costo operativo, proyección, alertas, gasto vs ingreso, 3 de proveedores y salud
 financiera 0-100). Seis quedan bajo demanda en <code>q-expansion-item</code>; el score y las alertas son
-vitales en el dashboard. Utils <code>invoiceMath.ts</code> replican el desglose Sin/Con ITBMS del backend.</p>
+vitales en el dashboard. Utils <code>invoiceMath.ts</code> replican el desglose del backend; el pie del diálogo y el detalle muestran el recibo <code>Subtotal + ITBMS − Descuento = Total</code>.</p>
 <h2 id="testing">Testing<a class="headerlink" href="#testing" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code>npm<span class="w"> </span>run<span class="w"> </span><span class="nb">test</span><span class="w">        </span><span class="c1"># vitest run (errors, store, composables)</span>
 npm<span class="w"> </span>run<span class="w"> </span>lint<span class="w">        </span><span class="c1"># ESLint</span>
